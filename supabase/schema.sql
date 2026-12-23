@@ -1,0 +1,489 @@
+-- 場地預約系統資料庫。在新的 Supabase 專案 SQL Editor 執行一次。
+-- 瀏覽器不能直接讀寫資料表，只能呼叫下方開放給登入者的函式。
+begin;
+create extension if not exists btree_gist with schema extensions;
+
+-- 1. 資料表 ------------------------------------------------------------------
+create table public.allowed_domains (
+  domain text primary key check (domain = lower(domain))
+);
+
+-- 名單上的信箱第一次登入時會成為管理員
+create table public.initial_admins (
+  email text primary key check (email = lower(email))
+);
+
+create table public.profiles (
+  id uuid primary key references auth.users(id) on delete cascade,
+  email text not null unique,
+  full_name text not null default '',
+  role text not null default 'user' check (role in ('user', 'admin')),
+  active boolean not null default true,
+  created_at timestamptz not null default now()
+);
+
+create table public.rooms (
+  id uuid primary key default gen_random_uuid(),
+  name text not null check (length(trim(name)) > 0),
+  building text not null check (length(trim(building)) > 0),
+  floor text not null default '',
+  capacity integer not null check (capacity > 0),
+  equipment text[] not null default '{}',
+  color text not null default '#1f7a5c' check (color ~ '^#[0-9a-fA-F]{6}$'),
+  requires_key boolean not null default true,
+  usage_note text not null default '',
+  sort_order integer not null default 0,
+  active boolean not null default true
+);
+
+create table public.bookings (
+  id uuid primary key default gen_random_uuid(),
+  request_id uuid not null unique,
+  organizer_id uuid not null references public.profiles(id),
+  title text not null check (length(trim(title)) between 1 and 200),
+  description text not null default '' check (length(description) <= 2000),
+  is_private boolean not null default false,
+  created_at timestamptz not null default now()
+);
+
+create table public.booking_occurrences (
+  id uuid primary key default gen_random_uuid(),
+  booking_id uuid references public.bookings(id) on delete cascade,
+  room_id uuid not null references public.rooms(id),
+  parent_id uuid references public.booking_occurrences(id) on delete cascade,
+  kind text not null default 'meeting' check (kind in ('meeting', 'setup', 'blackout')),
+  blackout_reason text,
+  start_at timestamptz not null,
+  end_at timestamptz not null,
+  status text not null default 'confirmed' check (status in ('confirmed', 'cancelled')),
+  cancelled_at timestamptz,
+  created_at timestamptz not null default now(),
+  constraint occurrences_valid_period check (end_at > start_at),
+  constraint occurrences_kind_shape check (
+    (kind = 'blackout' and booking_id is null and blackout_reason is not null)
+    or (kind = 'meeting' and booking_id is not null and parent_id is null)
+    or (kind = 'setup' and booking_id is not null and parent_id is not null)
+  ),
+  -- 同一場地的時段不能重疊；兩個人同時送出也只有一筆會成功
+  constraint no_room_time_overlap exclude using gist (
+    room_id with =, tstzrange(start_at, end_at, '[)') with &&
+  ) where (status = 'confirmed')
+);
+create index occurrences_start_idx on public.booking_occurrences(start_at);
+create index occurrences_booking_idx on public.booking_occurrences(booking_id);
+create index occurrences_parent_idx on public.booking_occurrences(parent_id);
+create index bookings_organizer_idx on public.bookings(organizer_id);
+
+create table public.key_loans (
+  id uuid primary key default gen_random_uuid(),
+  room_id uuid not null references public.rooms(id),
+  borrower_id uuid not null references public.profiles(id),
+  borrowed_at timestamptz not null default now(),
+  returned_at timestamptz,
+  returned_how text check (returned_how in ('returned', 'handover')),
+  note text not null default '' check (length(note) <= 500),
+  constraint key_loans_return_shape check ((returned_at is null) = (returned_how is null))
+);
+-- 一把鑰匙同一時間只會在一個人手上
+create unique index key_loans_one_open on public.key_loans(room_id) where returned_at is null;
+create index key_loans_history_idx on public.key_loans(borrowed_at desc);
+
+create table public.audit_logs (
+  id bigint generated always as identity primary key,
+  actor_id uuid references public.profiles(id) on delete set null,
+  action text not null,
+  summary text not null,
+  created_at timestamptz not null default now()
+);
+create index audit_logs_created_idx on public.audit_logs(created_at desc);
+
+-- 2. 內部函式 ----------------------------------------------------------------
+create function public.require_user() returns public.profiles
+language plpgsql security definer set search_path = '' as $$
+declare p public.profiles;
+begin
+  select * into p from public.profiles where id = auth.uid();
+  if p.id is null then raise exception 'NOT_REGISTERED'; end if;
+  if not p.active then raise exception 'ACCOUNT_DISABLED'; end if;
+  return p;
+end $$;
+
+create function public.require_admin() returns public.profiles
+language plpgsql security definer set search_path = '' as $$
+declare p public.profiles := public.require_user();
+begin
+  if p.role <> 'admin' then raise exception 'ADMIN_ONLY'; end if;
+  return p;
+end $$;
+
+create function public.write_audit(p_actor uuid, p_action text, p_summary text) returns void
+language sql security definer set search_path = '' as $$
+  insert into public.audit_logs(actor_id, action, summary) values (p_actor, p_action, p_summary);
+$$;
+
+create function public.room_label(p_room uuid) returns text
+language sql stable security definer set search_path = '' as $$
+  select building || ' ' || name from public.rooms where id = p_room;
+$$;
+
+create function public.slot_label(p_start timestamptz, p_end timestamptz) returns text
+language sql stable set search_path = '' as $$
+  select to_char(p_start at time zone 'Asia/Taipei', 'YYYY-MM-DD HH24:MI') || '–' ||
+         to_char(p_end at time zone 'Asia/Taipei', 'HH24:MI');
+$$;
+
+create function public.require_bookable(p_room uuid, p_end timestamptz) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not exists (select 1 from public.rooms where id = p_room and active) then
+    raise exception 'ROOM_UNAVAILABLE';
+  end if;
+  if p_end <= now() then raise exception 'PAST_TIME'; end if;
+end $$;
+
+-- 取得可由目前使用者管理的會議場次（本人或管理員），並鎖定該列
+create function public.lock_own_occurrence(p_id uuid) returns public.booking_occurrences
+language plpgsql security definer set search_path = '' as $$
+declare u public.profiles := public.require_user(); o public.booking_occurrences;
+begin
+  select * into o from public.booking_occurrences
+  where id = p_id and kind = 'meeting' and status = 'confirmed' for update;
+  if o.id is null then raise exception 'NOT_FOUND'; end if;
+  if u.role <> 'admin' and not exists (
+    select 1 from public.bookings where id = o.booking_id and organizer_id = u.id
+  ) then raise exception 'NOT_OWNER'; end if;
+  return o;
+end $$;
+
+-- 3. 登入 --------------------------------------------------------------------
+-- 只接受 Google 登入且網域在名單內的帳號；每次呼叫不會改動角色或啟用狀態。
+create function public.app_me()
+returns table (id uuid, email text, full_name text, role text)
+language plpgsql security definer set search_path = '' as $$
+declare a auth.users; v_email text; p public.profiles;
+begin
+  select * into a from auth.users x where x.id = auth.uid();
+  if a.id is null then raise exception 'NOT_SIGNED_IN'; end if;
+  v_email := lower(a.email);
+  if coalesce(a.raw_app_meta_data ->> 'provider', '') <> 'google' or not exists (
+    select 1 from public.allowed_domains d where d.domain = split_part(v_email, '@', 2)
+  ) then raise exception 'DOMAIN_NOT_ALLOWED'; end if;
+
+  insert into public.profiles as t (id, email, full_name, role) values (
+    a.id, v_email,
+    coalesce(nullif(a.raw_user_meta_data ->> 'full_name', ''), split_part(v_email, '@', 1)),
+    case when exists (select 1 from public.initial_admins i where i.email = v_email)
+      then 'admin' else 'user' end
+  ) on conflict on constraint profiles_pkey do nothing;
+
+  p := public.require_user();
+  return query select p.id, p.email, p.full_name, p.role;
+end $$;
+
+-- 4. 查詢 --------------------------------------------------------------------
+create function public.list_rooms() returns setof public.rooms
+language plpgsql security definer set search_path = '' as $$
+declare u public.profiles := public.require_user();
+begin
+  return query select * from public.rooms r
+    where r.active or u.role = 'admin' order by r.sort_order, r.building, r.name;
+end $$;
+
+-- 不公開的預約，除了主辦人與管理員，其他人只看得到時段被占用
+create function public.list_occurrences(p_from timestamptz, p_to timestamptz)
+returns table (
+  id uuid, booking_id uuid, room_id uuid, parent_id uuid, kind text,
+  start_at timestamptz, end_at timestamptz, title text, description text,
+  organizer_name text, organizer_email text, is_private boolean, mine boolean
+)
+language plpgsql security definer set search_path = '' as $$
+declare u public.profiles := public.require_user();
+begin
+  if p_to - p_from > interval '800 days' then raise exception 'RANGE_TOO_LARGE'; end if;
+  return query
+  select o.id, o.booking_id, o.room_id, o.parent_id, o.kind, o.start_at, o.end_at,
+    case when o.kind = 'blackout' then o.blackout_reason when v.ok then b.title end,
+    case when v.ok then b.description end,
+    case when v.ok then p.full_name end,
+    case when v.ok then p.email end,
+    coalesce(b.is_private, false),
+    coalesce(b.organizer_id = u.id, false)
+  from public.booking_occurrences o
+  left join public.bookings b on b.id = o.booking_id
+  left join public.profiles p on p.id = b.organizer_id
+  cross join lateral (
+    select b.id is not null and (not b.is_private or b.organizer_id = u.id or u.role = 'admin') as ok
+  ) v
+  where o.status = 'confirmed' and o.start_at < p_to and o.end_at > p_from
+  order by o.start_at;
+end $$;
+
+create function public.list_my_bookings()
+returns table (
+  id uuid, booking_id uuid, room_id uuid, start_at timestamptz, end_at timestamptz,
+  status text, title text, description text, is_private boolean,
+  setup_minutes integer, series_size integer
+)
+language plpgsql security definer set search_path = '' as $$
+declare u public.profiles := public.require_user();
+begin
+  return query
+  select o.id, o.booking_id, o.room_id, o.start_at, o.end_at, o.status,
+    b.title, b.description, b.is_private,
+    coalesce((select (extract(epoch from s.end_at - s.start_at) / 60)::integer
+      from public.booking_occurrences s
+      where s.parent_id = o.id and s.status = 'confirmed' limit 1), 0),
+    (select count(*)::integer from public.booking_occurrences c
+      where c.booking_id = b.id and c.kind = 'meeting')
+  from public.booking_occurrences o join public.bookings b on b.id = o.booking_id
+  where b.organizer_id = u.id and o.kind = 'meeting'
+  order by o.start_at desc limit 1000;
+end $$;
+
+-- 5. 預約 --------------------------------------------------------------------
+-- p_slots: [{"start": "...", "end": "..."}]，全部成立或全部不成立
+create function public.create_booking(
+  p_request_id uuid, p_room_id uuid, p_title text, p_description text,
+  p_is_private boolean, p_setup_minutes integer, p_slots jsonb
+) returns uuid
+language plpgsql security definer set search_path = '' as $$
+declare
+  u public.profiles := public.require_user();
+  v_booking uuid; v_occ uuid; v_owner uuid; s record;
+begin
+  select b.id, b.organizer_id into v_booking, v_owner
+  from public.bookings b where b.request_id = p_request_id;
+  if v_booking is not null then
+    if v_owner <> u.id then raise exception 'NOT_OWNER'; end if;
+    return v_booking;  -- 同一次送出重試，不重複建立
+  end if;
+  if jsonb_typeof(p_slots) <> 'array' or jsonb_array_length(p_slots) not between 1 and 180 then
+    raise exception 'BAD_SLOTS';
+  end if;
+  if coalesce(p_setup_minutes, 0) not between 0 and 120 then raise exception 'BAD_SETUP'; end if;
+
+  insert into public.bookings(request_id, organizer_id, title, description, is_private)
+  values (p_request_id, u.id, trim(p_title), coalesce(trim(p_description), ''), coalesce(p_is_private, false))
+  returning id into v_booking;
+
+  for s in select x.start, x."end" from jsonb_to_recordset(p_slots)
+           as x(start timestamptz, "end" timestamptz) loop
+    perform public.require_bookable(p_room_id, s."end");
+    insert into public.booking_occurrences(booking_id, room_id, start_at, end_at)
+    values (v_booking, p_room_id, s.start, s."end") returning id into v_occ;
+    if p_setup_minutes > 0 then
+      insert into public.booking_occurrences(booking_id, room_id, parent_id, kind, start_at, end_at)
+      values (v_booking, p_room_id, v_occ, 'setup',
+        s.start - make_interval(mins => p_setup_minutes), s.start);
+    end if;
+  end loop;
+  perform public.write_audit(u.id, 'booking.create', public.room_label(p_room_id) || '，' ||
+    jsonb_array_length(p_slots) || ' 場，首場 ' || (select public.slot_label(min(o.start_at), min(o.end_at))
+      from public.booking_occurrences o where o.booking_id = v_booking and o.kind = 'meeting'));
+  return v_booking;
+end $$;
+
+-- 主題、說明、是否公開套用到整個系列；場地與時間只改這一場
+create function public.update_occurrence(
+  p_id uuid, p_room_id uuid, p_start timestamptz, p_end timestamptz,
+  p_title text, p_description text, p_is_private boolean, p_setup_minutes integer
+) returns void
+language plpgsql security definer set search_path = '' as $$
+declare u public.profiles := public.require_user(); o public.booking_occurrences;
+begin
+  o := public.lock_own_occurrence(p_id);
+  if o.end_at <= now() then raise exception 'PAST_TIME'; end if;
+  if coalesce(p_setup_minutes, 0) not between 0 and 120 then raise exception 'BAD_SETUP'; end if;
+  perform public.require_bookable(p_room_id, p_end);
+  update public.bookings set title = trim(p_title), description = coalesce(trim(p_description), ''),
+    is_private = coalesce(p_is_private, false) where id = o.booking_id;
+  delete from public.booking_occurrences where parent_id = o.id;
+  update public.booking_occurrences set room_id = p_room_id, start_at = p_start, end_at = p_end
+  where id = o.id;
+  if p_setup_minutes > 0 then
+    insert into public.booking_occurrences(booking_id, room_id, parent_id, kind, start_at, end_at)
+    values (o.booking_id, p_room_id, o.id, 'setup',
+      p_start - make_interval(mins => p_setup_minutes), p_start);
+  end if;
+  perform public.write_audit(u.id, 'booking.update',
+    public.room_label(o.room_id) || ' ' || public.slot_label(o.start_at, o.end_at) || ' 改為 ' ||
+    public.room_label(p_room_id) || ' ' || public.slot_label(p_start, p_end));
+end $$;
+
+create function public.cancel_occurrence(p_id uuid, p_following boolean) returns integer
+language plpgsql security definer set search_path = '' as $$
+declare u public.profiles := public.require_user(); o public.booking_occurrences; n integer;
+begin
+  o := public.lock_own_occurrence(p_id);
+  if o.end_at <= now() then raise exception 'PAST_TIME'; end if;
+  with hit as (
+    update public.booking_occurrences t set status = 'cancelled', cancelled_at = now()
+    where t.kind = 'meeting' and t.status = 'confirmed' and (
+      t.id = o.id or (p_following and t.booking_id = o.booking_id and t.start_at >= o.start_at))
+    returning t.id
+  ), kids as (
+    update public.booking_occurrences t set status = 'cancelled', cancelled_at = now()
+    where t.parent_id in (select id from hit) returning t.id
+  ) select count(*) into n from hit;
+  perform public.write_audit(u.id, 'booking.cancel', public.room_label(o.room_id) || ' ' ||
+    public.slot_label(o.start_at, o.end_at) || case when n > 1 then ' 起共 ' || n || ' 場' else '' end);
+  return n;
+end $$;
+
+create function public.release_occurrence(p_id uuid) returns void
+language plpgsql security definer set search_path = '' as $$
+declare u public.profiles := public.require_user(); o public.booking_occurrences;
+begin
+  o := public.lock_own_occurrence(p_id);
+  if not (o.start_at < now() and now() < o.end_at) then raise exception 'NOT_IN_USE'; end if;
+  update public.booking_occurrences set end_at = now() where id = o.id;
+  perform public.write_audit(u.id, 'booking.release',
+    public.room_label(o.room_id) || ' ' || public.slot_label(o.start_at, o.end_at) || ' 提前結束');
+end $$;
+
+-- 6. 鑰匙 --------------------------------------------------------------------
+create function public.list_keys(p_limit integer default 100)
+returns table (
+  id uuid, room_id uuid, borrower_name text, borrower_email text,
+  borrowed_at timestamptz, returned_at timestamptz, returned_how text, note text, mine boolean
+)
+language plpgsql security definer set search_path = '' as $$
+declare u public.profiles := public.require_user();
+begin
+  return query select k.id, k.room_id, p.full_name, p.email, k.borrowed_at, k.returned_at,
+    k.returned_how, k.note, k.borrower_id = u.id
+  from public.key_loans k join public.profiles p on p.id = k.borrower_id
+  order by (k.returned_at is null) desc, k.borrowed_at desc
+  limit least(greatest(p_limit, 1), 1000);
+end $$;
+
+-- 鑰匙還登記在別人手上時，直接登記會記為「轉交」，前一位的紀錄同時結束
+create function public.borrow_key(p_room_id uuid, p_note text) returns void
+language plpgsql security definer set search_path = '' as $$
+declare u public.profiles := public.require_user(); v_holder uuid;
+begin
+  perform 1 from public.rooms where id = p_room_id and active and requires_key for update;
+  if not found then raise exception 'NO_KEY'; end if;
+  select borrower_id into v_holder from public.key_loans
+  where room_id = p_room_id and returned_at is null;
+  if v_holder = u.id then raise exception 'KEY_ALREADY_YOURS'; end if;
+  update public.key_loans set returned_at = now(), returned_how = 'handover'
+  where room_id = p_room_id and returned_at is null;
+  insert into public.key_loans(room_id, borrower_id, note)
+  values (p_room_id, u.id, coalesce(trim(p_note), ''));
+end $$;
+
+create function public.return_key(p_id uuid) returns void
+language plpgsql security definer set search_path = '' as $$
+declare u public.profiles := public.require_user();
+begin
+  update public.key_loans set returned_at = now(), returned_how = 'returned'
+  where id = p_id and returned_at is null and (borrower_id = u.id or u.role = 'admin');
+  if not found then raise exception 'NOT_FOUND'; end if;
+end $$;
+
+-- 7. 管理員 ------------------------------------------------------------------
+create function public.admin_save_room(p_room jsonb) returns uuid
+language plpgsql security definer set search_path = '' as $$
+declare u public.profiles := public.require_admin(); r public.rooms; v_id uuid;
+begin
+  r := jsonb_populate_record(null::public.rooms, p_room);
+  if r.id is null then
+    insert into public.rooms(name, building, floor, capacity, equipment, color, requires_key, usage_note, sort_order, active)
+    values (trim(r.name), trim(r.building), r.floor, r.capacity, r.equipment, r.color, r.requires_key, r.usage_note, r.sort_order, r.active)
+    returning id into v_id;
+  else
+    update public.rooms set name = trim(r.name), building = trim(r.building), floor = r.floor,
+      capacity = r.capacity, equipment = r.equipment, color = r.color, requires_key = r.requires_key,
+      usage_note = r.usage_note, sort_order = r.sort_order, active = r.active
+    where id = r.id returning id into v_id;
+    if v_id is null then raise exception 'NOT_FOUND'; end if;
+  end if;
+  perform public.write_audit(u.id, 'room.save', public.room_label(v_id));
+  return v_id;
+end $$;
+
+create function public.admin_add_blackout(p_room_id uuid, p_start timestamptz, p_end timestamptz, p_reason text)
+returns void language plpgsql security definer set search_path = '' as $$
+declare u public.profiles := public.require_admin();
+begin
+  if length(trim(coalesce(p_reason, ''))) = 0 then raise exception 'REASON_REQUIRED'; end if;
+  insert into public.booking_occurrences(room_id, kind, blackout_reason, start_at, end_at)
+  values (p_room_id, 'blackout', trim(p_reason), p_start, p_end);
+  perform public.write_audit(u.id, 'blackout.add', public.room_label(p_room_id) || ' ' || public.slot_label(p_start, p_end));
+end $$;
+
+create function public.admin_remove_blackout(p_id uuid) returns void
+language plpgsql security definer set search_path = '' as $$
+declare u public.profiles := public.require_admin(); o public.booking_occurrences;
+begin
+  update public.booking_occurrences set status = 'cancelled', cancelled_at = now()
+  where id = p_id and kind = 'blackout' and status = 'confirmed' returning * into o;
+  if o.id is null then raise exception 'NOT_FOUND'; end if;
+  perform public.write_audit(u.id, 'blackout.remove', public.room_label(o.room_id) || ' ' || public.slot_label(o.start_at, o.end_at));
+end $$;
+
+create function public.admin_list_users()
+returns table (id uuid, email text, full_name text, role text, active boolean)
+language plpgsql security definer set search_path = '' as $$
+begin
+  perform public.require_admin();
+  return query select p.id, p.email, p.full_name, p.role, p.active from public.profiles p order by p.email;
+end $$;
+
+create function public.admin_save_user(p_id uuid, p_role text, p_active boolean) returns void
+language plpgsql security definer set search_path = '' as $$
+declare u public.profiles := public.require_admin(); v_email text;
+begin
+  if p_id = u.id then raise exception 'CANNOT_CHANGE_SELF'; end if;
+  update public.profiles set role = p_role, active = p_active where id = p_id returning email into v_email;
+  if v_email is null then raise exception 'NOT_FOUND'; end if;
+  perform public.write_audit(u.id, 'user.save', v_email || '：' ||
+    case p_role when 'admin' then '管理員' else '一般' end || '、' || case when p_active then '啟用' else '停用' end);
+end $$;
+
+create function public.admin_list_audit()
+returns table (id bigint, actor text, action text, summary text, created_at timestamptz)
+language plpgsql security definer set search_path = '' as $$
+begin
+  perform public.require_admin();
+  return query select a.id, coalesce(p.full_name, ''), a.action, a.summary, a.created_at
+  from public.audit_logs a left join public.profiles p on p.id = a.actor_id
+  order by a.id desc limit 200;
+end $$;
+
+-- 8. 權限 --------------------------------------------------------------------
+do $$ declare t text; begin
+  for t in select tablename from pg_tables where schemaname = 'public' loop
+    execute format('alter table public.%I enable row level security', t);
+    execute format('revoke all on public.%I from public, anon, authenticated', t);
+  end loop;
+end $$;
+revoke all on all functions in schema public from public, anon, authenticated;
+grant execute on function
+  public.app_me(), public.list_rooms(), public.list_occurrences(timestamptz, timestamptz),
+  public.list_my_bookings(),
+  public.create_booking(uuid, uuid, text, text, boolean, integer, jsonb),
+  public.update_occurrence(uuid, uuid, timestamptz, timestamptz, text, text, boolean, integer),
+  public.cancel_occurrence(uuid, boolean), public.release_occurrence(uuid),
+  public.list_keys(integer), public.borrow_key(uuid, text), public.return_key(uuid),
+  public.admin_save_room(jsonb),
+  public.admin_add_blackout(uuid, timestamptz, timestamptz, text), public.admin_remove_blackout(uuid),
+  public.admin_list_users(), public.admin_save_user(uuid, text, boolean), public.admin_list_audit()
+to authenticated;
+
+-- 9. 初始資料 ----------------------------------------------------------------
+insert into public.allowed_domains values
+  ('hok.com.tw'), ('hok1.com.tw'), ('hok2.com.tw'), ('hok3.com.tw'), ('hok6.com.tw');
+
+insert into public.rooms(building, name, floor, capacity, equipment, color, sort_order) values
+  ('本館', '會議室一', '2F', 8, '{電視,視訊設備,白板}', '#3678f6', 1),
+  ('本館', '訪客餐廳', '1F', 20, '{投影機,活動桌椅}', '#19a47a', 2),
+  ('本館', '多功能室', '3F', 30, '{投影機,麥克風,活動桌椅}', '#8b5cf6', 3),
+  ('本館', '視聽室', '3F', 18, '{大螢幕,環繞音響,視訊設備}', '#e14d72', 4),
+  ('法人館', '會議室一', '2F', 10, '{電視,白板}', '#e58b22', 5),
+  ('法人館', '會議室二', '2F', 6, '{電視,白板}', '#12a3a8', 6),
+  ('法人館', '小白兔教室', '3F', 24, '{投影機,教學白板}', '#d653b2', 7),
+  ('法人館', '視聽室', '4F', 36, '{大螢幕,麥克風,音響}', '#5368d9', 8),
+  ('法人館', '禮堂', '5F', 120, '{舞台,投影機,無線麥克風}', '#ef6a47', 9);
+commit;

@@ -1,0 +1,76 @@
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { explain } from '../data/errors';
+import type { Api, Me, Room } from '../data/types';
+
+export interface AppState {
+  api: Api; me: Me; rooms: Room[];
+  /** 資料有異動時遞增，各頁據此重新讀取 */
+  version: number;
+  refresh(): void;
+  notify(message: string, tone?: 'ok' | 'error'): void;
+}
+
+export const AppContext = createContext<AppState | null>(null);
+
+export function useApp(): AppState {
+  const value = useContext(AppContext);
+  if (!value) throw new Error('AppContext is missing');
+  return value;
+}
+
+export const roomName = (rooms: Room[], id: string) => {
+  const room = rooms.find((r) => r.id === id);
+  return room ? `${room.building} ${room.name}` : '已移除的場地';
+};
+
+/** 讀取資料；參數或版本改變時重讀，只採用最後一次請求的結果。 */
+export function useLoad<T>(load: () => Promise<T>, deps: unknown[]): { data: T | null; error: string } {
+  const { version } = useApp();
+  const [state, setState] = useState<{ data: T | null; error: string }>({ data: null, error: '' });
+  const latest = useRef(0);
+  useEffect(() => {
+    const ticket = ++latest.current;
+    load().then(
+      (data) => { if (ticket === latest.current) setState({ data, error: '' }); },
+      (error) => { if (ticket === latest.current) setState((s) => ({ ...s, error: explain(error) })); },
+    );
+    return () => { latest.current += 1; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [version, ...deps]);
+  return state;
+}
+
+/** 執行會改變資料的操作：防止連按，完成後提示並重新讀取。 */
+export function useAction() {
+  const { refresh, notify } = useApp();
+  const [busy, setBusy] = useState(false);
+  const running = useRef(false);
+  const run = useCallback(async (work: () => Promise<void>, done: string): Promise<boolean> => {
+    if (running.current) return false;
+    running.current = true;
+    setBusy(true);
+    try {
+      await work();
+      notify(done);
+      return true;
+    } catch (error) {
+      notify(explain(error), 'error');
+      return false;
+    } finally {
+      running.current = false;
+      setBusy(false);
+      refresh();
+    }
+  }, [notify, refresh]);
+  return { busy, run };
+}
+
+/** 目前時間，每 30 秒更新 */
+export function useNow(): number {
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(timer);
+  }, []);
+  return now;
+}

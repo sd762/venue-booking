@@ -1,0 +1,194 @@
+import { readFileSync } from 'node:fs';
+import { PGlite, type Transaction } from '@electric-sql/pglite';
+import { btree_gist } from '@electric-sql/pglite/contrib/btree_gist';
+import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
+
+const AMY = '00000000-0000-0000-0000-000000000001';
+const BEN = '00000000-0000-0000-0000-000000000002';
+const ADMIN = '00000000-0000-0000-0000-000000000003';
+const OUTSIDER = '00000000-0000-0000-0000-000000000004';
+const PASSWORD = '00000000-0000-0000-0000-000000000005';
+
+let db: PGlite;
+let room: string;
+let other: string;
+
+type Row = Record<string, any>;
+
+/** 以登入者身分（authenticated 角色）執行一句 SQL，與瀏覽器呼叫時的權限相同。 */
+function as(user: string, sql: string, params: unknown[] = []): Promise<Row[]> {
+  return db.transaction(async (tx: Transaction) => {
+    await tx.query(`select set_config('test.uid', $1, true)`, [user]);
+    await tx.exec('set local role authenticated');
+    return (await tx.query<Row>(sql, params)).rows;
+  });
+}
+
+const at = (hours: number) => new Date(Math.floor(Date.now() / 3.6e6) * 3.6e6 + hours * 3.6e6).toISOString();
+
+async function book(user: string, start: number, end: number, opts: Partial<{
+  room: string; request: string; priv: boolean; setup: number; more: [number, number][];
+}> = {}): Promise<string> {
+  const slots = [[start, end], ...(opts.more ?? [])].map(([s, e]) => ({ start: at(s), end: at(e) }));
+  const rows = await as(user, 'select create_booking($1,$2,$3,$4,$5,$6,$7) id', [
+    opts.request ?? crypto.randomUUID(), opts.room ?? room, '週會', '內容', opts.priv ?? false,
+    opts.setup ?? 0, JSON.stringify(slots),
+  ]);
+  return rows[0].id;
+}
+
+const occurrences = (user: string) =>
+  as(user, 'select * from list_occurrences($1,$2)', [at(-48), at(2000)]);
+
+beforeAll(async () => {
+  db = await PGlite.create({ extensions: { btree_gist } });
+  await db.exec(`
+    create role anon; create role authenticated; create schema auth; create schema extensions;
+    create table auth.users(id uuid primary key, email text, raw_app_meta_data jsonb, raw_user_meta_data jsonb default '{}');
+    create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('test.uid', true), '')::uuid $$;
+    grant usage on schema auth to authenticated;
+  `);
+  await db.exec(readFileSync(new URL('../supabase/schema.sql', import.meta.url), 'utf8'));
+  await db.exec(`insert into public.initial_admins values ('admin@hok6.com.tw')`);
+  const add = (id: string, email: string, provider = 'google') =>
+    db.query(`insert into auth.users values ($1,$2,$3)`, [id, email, JSON.stringify({ provider })]);
+  await add(AMY, 'Amy@hok6.com.tw');
+  await add(BEN, 'ben@hok1.com.tw');
+  await add(ADMIN, 'admin@hok6.com.tw');
+  await add(OUTSIDER, 'x@gmail.com');
+  await add(PASSWORD, 'boss@hok6.com.tw', 'email');
+  for (const u of [AMY, BEN, ADMIN]) await as(u, 'select * from app_me()');
+});
+
+beforeEach(async () => {
+  await db.exec('delete from public.key_loans; delete from public.booking_occurrences; delete from public.bookings; update public.profiles set active = true');
+  const rooms = await as(AMY, 'select * from list_rooms()');
+  expect(rooms).toHaveLength(9);
+  room = rooms[0].id;
+  other = rooms[1].id;
+});
+
+describe('登入與權限', () => {
+  it('名單內的信箱成為管理員，其他人是一般使用者', async () => {
+    expect((await as(ADMIN, 'select * from app_me()'))[0].role).toBe('admin');
+    expect((await as(AMY, 'select * from app_me()'))[0]).toMatchObject({ role: 'user', email: 'amy@hok6.com.tw' });
+  });
+  it('拒絕外部網域與非 Google 登入', async () => {
+    await expect(as(OUTSIDER, 'select * from app_me()')).rejects.toThrow('DOMAIN_NOT_ALLOWED');
+    await expect(as(PASSWORD, 'select * from app_me()')).rejects.toThrow('DOMAIN_NOT_ALLOWED');
+    await expect(as(OUTSIDER, 'select * from list_rooms()')).rejects.toThrow('NOT_REGISTERED');
+  });
+  it('停用的帳號不能使用，重新登入也不會恢復', async () => {
+    await as(ADMIN, 'select admin_save_user($1,$2,$3)', [AMY, 'user', false]);
+    await expect(as(AMY, 'select * from app_me()')).rejects.toThrow('ACCOUNT_DISABLED');
+    await expect(book(AMY, 1, 2)).rejects.toThrow('ACCOUNT_DISABLED');
+  });
+  it('不能直接讀資料表、呼叫內部函式或管理功能', async () => {
+    await expect(as(AMY, 'select * from public.bookings')).rejects.toThrow('permission denied');
+    await expect(as(AMY, `select write_audit($1,'x','x')`, [AMY])).rejects.toThrow('permission denied');
+    await expect(as(AMY, 'select * from admin_list_users()')).rejects.toThrow('ADMIN_ONLY');
+    await expect(as(AMY, 'select admin_save_user($1,$2,$3)', [AMY, 'admin', true])).rejects.toThrow('ADMIN_ONLY');
+  });
+  it('管理員不能停用自己', async () => {
+    await expect(as(ADMIN, 'select admin_save_user($1,$2,$3)', [ADMIN, 'user', true])).rejects.toThrow('CANNOT_CHANGE_SELF');
+  });
+});
+
+describe('預約', () => {
+  it('擋下重疊，允許首尾相接與長時間預約', async () => {
+    await book(AMY, 1, 2);
+    await expect(book(BEN, 1, 3)).rejects.toThrow('no_room_time_overlap');
+    await book(BEN, 2, 40);
+    await book(BEN, 1, 2, { room: other });
+  });
+  it('重複預約其中一場衝突時，全部不成立', async () => {
+    await book(BEN, 30, 31);
+    await expect(book(AMY, 1, 2, { more: [[30, 31]] })).rejects.toThrow('no_room_time_overlap');
+    expect(await occurrences(AMY)).toHaveLength(1);
+  });
+  it('同一次送出重試不會建立兩筆，別人也不能沿用代碼', async () => {
+    const request = crypto.randomUUID();
+    expect(await book(AMY, 1, 2, { request })).toBe(await book(AMY, 1, 2, { request }));
+    await expect(book(BEN, 5, 6, { request })).rejects.toThrow('NOT_OWNER');
+  });
+  it('不能預約已結束的時間，但可以預約正在進行的時段', async () => {
+    await expect(book(AMY, -3, -2)).rejects.toThrow('PAST_TIME');
+    await book(AMY, 0, 1);
+  });
+  it('場佈時間也會占用場地，並跟著修改與取消', async () => {
+    await book(AMY, 3, 4, { setup: 60 });
+    await expect(book(BEN, 2, 3)).rejects.toThrow('no_room_time_overlap');
+    const meeting = (await occurrences(AMY)).find((o) => o.kind === 'meeting')!;
+    await as(AMY, 'select update_occurrence($1,$2,$3,$4,$5,$6,$7,$8)', [meeting.id, room, at(2), at(4), '改', '', false, 30]);
+    expect(await occurrences(AMY)).toHaveLength(2);
+    await as(AMY, 'select cancel_occurrence($1,false)', [meeting.id]);
+    expect(await occurrences(AMY)).toHaveLength(0);
+  });
+  it('改到別人的時段會失敗，原預約保持不變', async () => {
+    await book(BEN, 5, 6);
+    await book(AMY, 1, 2, { setup: 30 });
+    const mine = (await occurrences(AMY)).find((o) => o.mine && o.kind === 'meeting')!;
+    await expect(as(AMY, 'select update_occurrence($1,$2,$3,$4,$5,$6,$7,$8)', [mine.id, room, at(5), at(6), '改', '', false, 0]))
+      .rejects.toThrow('no_room_time_overlap');
+    const after = await occurrences(AMY);
+    expect(after).toHaveLength(3);
+    expect(after.find((o) => o.id === mine.id)!.title).toBe('週會');
+  });
+  it('只有本人或管理員能取消，取消後時段釋出', async () => {
+    await book(AMY, 1, 2, { more: [[25, 26], [49, 50]] });
+    const [first, second] = await occurrences(AMY);
+    await expect(as(BEN, 'select cancel_occurrence($1,false)', [first.id])).rejects.toThrow('NOT_OWNER');
+    expect((await as(AMY, 'select cancel_occurrence($1,true) n', [second.id]))[0].n).toBe(2);
+    await book(BEN, 25, 26);
+    await as(ADMIN, 'select cancel_occurrence($1,false)', [first.id]);
+    expect((await as(AMY, 'select * from list_my_bookings()')).map((b) => b.status)).toEqual(['cancelled', 'cancelled', 'cancelled']);
+  });
+  it('使用中可提前結束，剩餘時段可再預約', async () => {
+    await book(AMY, 0, 3);
+    await book(AMY, 5, 6);
+    const [now, later] = await occurrences(AMY);
+    await expect(as(AMY, 'select release_occurrence($1)', [later.id])).rejects.toThrow('NOT_IN_USE');
+    await as(AMY, 'select release_occurrence($1)', [now.id]);
+    await book(BEN, 1, 3);
+  });
+  it('不公開的預約，別人只看得到時段', async () => {
+    await book(AMY, 1, 2, { priv: true });
+    expect((await occurrences(BEN))[0]).toMatchObject({ title: null, description: null, organizer_name: null, organizer_email: null, mine: false });
+    expect((await occurrences(AMY))[0]).toMatchObject({ title: '週會', mine: true });
+    expect((await occurrences(ADMIN))[0].title).toBe('週會');
+  });
+  it('停用時段內不能預約，移除後可以', async () => {
+    await expect(as(AMY, 'select admin_add_blackout($1,$2,$3,$4)', [room, at(1), at(9), '維修'])).rejects.toThrow('ADMIN_ONLY');
+    await as(ADMIN, 'select admin_add_blackout($1,$2,$3,$4)', [room, at(1), at(9), '維修']);
+    await expect(book(AMY, 2, 3)).rejects.toThrow('no_room_time_overlap');
+    const [b] = await occurrences(AMY);
+    expect(b.title).toBe('維修');
+    await as(ADMIN, 'select admin_remove_blackout($1)', [b.id]);
+    await book(AMY, 2, 3);
+  });
+});
+
+describe('鑰匙', () => {
+  it('記錄借用人；下一位登記時前一位記為轉交', async () => {
+    await as(AMY, 'select borrow_key($1,$2)', [room, '']);
+    await expect(as(AMY, 'select borrow_key($1,$2)', [room, ''])).rejects.toThrow('KEY_ALREADY_YOURS');
+    await as(BEN, 'select borrow_key($1,$2)', [room, '']);
+    const [current, previous] = await as(AMY, 'select * from list_keys()');
+    expect(current).toMatchObject({ borrower_email: 'ben@hok1.com.tw', returned_at: null });
+    expect(previous).toMatchObject({ borrower_email: 'amy@hok6.com.tw', returned_how: 'handover' });
+    await expect(as(AMY, 'select return_key($1)', [current.id])).rejects.toThrow('NOT_FOUND');
+    await as(BEN, 'select return_key($1)', [current.id]);
+    expect((await as(AMY, 'select * from list_keys()')).every((k) => k.returned_at)).toBe(true);
+  });
+});
+
+describe('管理', () => {
+  it('可新增與停用場地，操作留下紀錄', async () => {
+    const [r] = (await as(ADMIN, 'select * from list_rooms()')).slice(-1);
+    await as(ADMIN, 'select admin_save_room($1)', [JSON.stringify({ ...r, active: false })]);
+    expect(await as(AMY, 'select * from list_rooms()')).toHaveLength(8);
+    await expect(book(AMY, 1, 2, { room: r.id })).rejects.toThrow('ROOM_UNAVAILABLE');
+    await as(ADMIN, 'select admin_save_room($1)', [JSON.stringify({ ...r, active: true })]);
+    expect((await as(ADMIN, 'select * from admin_list_audit()'))[0]).toMatchObject({ action: 'room.save' });
+  });
+});

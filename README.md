@@ -1,0 +1,48 @@
+# 場地預約系統
+
+查看場地空檔、預約、登記鑰匙的網站。畫面放在 GitHub Pages，資料存在 Supabase，用公司的 Google 帳號登入。
+
+## 規則
+
+- 有空檔就能預約，不需審核，也不限制時長與提前天數。
+- 同一場地的時段不會重疊，由資料庫保證；兩人同時送出只有一人成功。
+- 預約人可選擇不公開主題，其他人只看得到「已預約」。預約人與管理員仍看得到內容。
+- 鑰匙由使用者自己登記拿走與歸還。前一位忘記歸還時，下一位登記會記為「轉交」。
+
+## 兩種模式
+
+`src/config.ts` 的兩個值留空時是**試用模式**：資料只存在自己的瀏覽器。填入 Supabase 的網址與 key 後就是**正式模式**。
+
+## 啟用網站
+
+在程式庫的 Settings → Pages，把 Source 改為「GitHub Actions」。之後每次更新 `main` 都會自動測試並發布。
+
+## 啟用正式模式
+
+1. 在 [Supabase](https://supabase.com/dashboard) 建立新專案。
+2. 開啟 SQL Editor，執行 `supabase/schema.sql` 全部內容。
+3. 指定第一位管理員（信箱用小寫，須在本人第一次登入前執行）：
+
+   ```sql
+   insert into public.initial_admins values ('您的信箱@公司網域');
+   ```
+
+4. 在 [Google Cloud](https://console.cloud.google.com/auth/clients) 建立「網頁應用程式」OAuth 用戶端，已授權的重新導向 URI 填 `https://<專案代號>.supabase.co/auth/v1/callback`。
+5. 在 Supabase 的 Authentication 設定：
+   - Google：啟用並填入用戶端 ID 與密鑰。
+   - Email：關閉。
+   - URL Configuration：Site URL 與 Redirect URLs 填網站網址。
+6. 把專案網址與 publishable key 填入 `src/config.ts`，更新 `main`。
+
+`service_role` key 與 Google 用戶端密鑰不可放進這個程式庫。
+
+允許登入的網域在資料表 `allowed_domains`。
+
+## 開發
+
+```sh
+npm ci
+npm run dev     # 本機預覽
+npm test        # 資料庫規則與日期邏輯測試
+npm run build
+```
