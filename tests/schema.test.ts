@@ -366,3 +366,11 @@ describe('通知信', () => {
     expect(cancelled.payload.note).toContain('管理員');
   });
 });
+
+// Supabase 的 API 連線會拒絕沒有 WHERE 的 UPDATE 與 DELETE，PGlite 不會，所以直接檢查原始碼
+it('資料庫函式的 UPDATE 與 DELETE 都有 WHERE', () => {
+  const sql = readFileSync(new URL('../supabase/schema.sql', import.meta.url), 'utf8').replace(/--.*/g, '');
+  const statements = sql.match(/\b(?:update\s+public\.\w+[^;]*?\bset\b|delete\s+from)[^;]*;/gi) ?? [];
+  expect(statements.length).toBeGreaterThan(10);
+  expect(statements.filter((s) => !/\bwhere\b/i.test(s))).toEqual([]);
+});

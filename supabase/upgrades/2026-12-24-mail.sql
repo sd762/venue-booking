@@ -108,7 +108,7 @@ create function public.admin_save_mail(p_key_hash text, p_enabled boolean) retur
 language plpgsql security definer set search_path = '' as $$
 declare u public.profiles := public.require_admin();
 begin
-  update public.mail_settings set key_hash = coalesce(nullif(lower(trim(p_key_hash)), ''), key_hash), enabled = p_enabled;
+  update public.mail_settings set key_hash = coalesce(nullif(lower(trim(p_key_hash)), ''), key_hash), enabled = p_enabled where id;
   if p_enabled and exists (select 1 from public.mail_settings where key_hash is null) then raise exception 'MAIL_NOT_CONNECTED'; end if;
   perform public.write_audit(u.id, 'mail.save', case when p_enabled then '啟用' else '停用' end);
 end $$;
