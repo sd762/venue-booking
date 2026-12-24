@@ -6,11 +6,12 @@ import { createDemoApi } from '../src/data/demo';
 import { toCsv } from '../src/data/files';
 import { IMPORT_HEADERS, parseRows } from '../src/data/importRows';
 import { parseRequest } from '../src/data/parseRequest';
-import type { BookingRecord, Room } from '../src/data/types';
+import type { BookingRecord, Occurrence, Room } from '../src/data/types';
 import { writeXlsx } from '../src/data/xlsx';
 import { explain } from '../src/data/errors';
 import { repeatDates } from '../src/data/recurrence';
 import { addDays, dateOf, formatSlot, timeOf, toIso } from '../src/data/time';
+import { defaultSlot } from '../src/ui/slots';
 
 describe('台北時間', () => {
   it('跨日時仍以台北日期為準', () => {
@@ -141,5 +142,19 @@ describe('空間分析', () => {
     expect(r).toMatchObject({ count: 2, hoursPerRoom: 6.5, usage: 27.5, cancelRate: 33.3 });
     expect(r.trend.map((t) => t.count)).toEqual([1, 1]);
     expect(r.ranking.map((x) => x.count)).toEqual([2, 0]);
+  });
+});
+
+describe('預設時段', () => {
+  const at = (time: string) => Date.parse(toIso('2026-12-24', time));
+  const taken = (start: string, end: string) => ({ start_at: toIso('2026-12-24', start), end_at: toIso('2026-12-24', end) }) as Occurrence;
+  it('現在空著就從現在開始，並在下一場之前結束', () => {
+    expect(defaultSlot(at('10:22'), [])).toEqual({ date: '2026-12-24', start: '10:20', end: '11:30' });
+    expect(defaultSlot(at('10:22'), [taken('11:00', '12:00')])).toMatchObject({ start: '10:20', end: '11:00' });
+    expect(defaultSlot(at('09:00'), [])).toMatchObject({ start: '09:00', end: '10:00' });
+  });
+  it('使用中或空隙太短就接在後面', () => {
+    expect(defaultSlot(at('10:22'), [taken('10:00', '10:47')])).toMatchObject({ start: '10:50', end: '12:00' });
+    expect(defaultSlot(at('10:22'), [taken('10:30', '11:00')])).toMatchObject({ start: '11:00', end: '12:00' });
   });
 });

@@ -1,5 +1,5 @@
 import { useState, type CSSProperties } from 'react';
-import { dateOf, formatDate, minutesOf, timeOf } from '../data/time';
+import { dateOf, formatDate, MINUTE, minutesOf, timeOf } from '../data/time';
 import { DetailFields, durationText, TimeFields } from '../ui/BookingFields';
 import { roomLabel, roomName, useApp, useLoad } from '../ui/context';
 import { ImportDialog } from '../ui/ImportDialog';
@@ -15,13 +15,14 @@ function tally(keys: string[]): string[] {
   return [...map].sort((a, b) => b[1] - a[1]).map(([key]) => key);
 }
 
+const HALF_HOUR = 30 * MINUTE;
 const STEPS = ['選擇空間', '預約時間', '會議資訊'];
 
 export function Wizard() {
   const { api, rooms, people } = useApp();
   const [importing, setImporting] = useState(false);
   const history = useLoad(() => api.myBookings(), []);
-  const [draft] = useState(() => ({ roomId: '', ...defaultSlot(Date.now(), []) }));
+  const [draft] = useState(() => ({ roomId: '', ...defaultSlot(Math.ceil(Date.now() / HALF_HOUR) * HALF_HOUR, []) }));
   const f = useBookingForm(draft, () => { location.hash = '#/mine'; });
   const [step, setStep] = useState(0);
   const { form, room } = f;

@@ -25,15 +25,18 @@ export function freeStarts(date: string, items: Occurrence[], length: number, no
   return out;
 }
 
-/** 現在起第一個可用的半小時整點 */
+/** 指定時間起第一個可用的時段：空著就從當下開始，被占用就接在後面；結束時間取半小時整點，至少一小時 */
 export function defaultSlot(now: number, items: Occurrence[]) {
-  let at = Math.ceil(now / (30 * MINUTE)) * 30 * MINUTE;
+  const step = 5 * MINUTE;
+  let at = Math.floor(now / step) * step;
   const limit = at + DAY;
-  for (let hit; at < limit; at = Math.ceil(Date.parse(hit.end_at) / (30 * MINUTE)) * 30 * MINUTE) {
-    hit = items.find((o) => Date.parse(o.start_at) < at + 30 * MINUTE && Date.parse(o.end_at) > at);
+  for (let hit; at < limit; at = Math.ceil(Date.parse(hit.end_at) / step) * step) {
+    // 不到 15 分鐘的空隙就跳過
+    hit = items.find((o) => Date.parse(o.start_at) < at + 15 * MINUTE && Date.parse(o.end_at) > at);
     if (!hit) break;
   }
-  return slotFrom(dateOf(at), minutesOf(timeOf(at)), items);
+  const end = Math.ceil((at + 60 * MINUTE) / (30 * MINUTE)) * 30 * MINUTE;
+  return slotFrom(dateOf(at), minutesOf(timeOf(at)), items, (end - at) / MINUTE);
 }
 
 export const weekStart = (date: string, first = 0) => addDays(date, -((weekdayOf(date) - first + 7) % 7));

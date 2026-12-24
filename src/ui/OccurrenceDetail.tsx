@@ -19,7 +19,7 @@ export function OccurrenceDetail({ item, onClose }: { item: Occurrence; onClose(
           <div><dt>日期與時間</dt><dd>{sameDay
             ? <>{formatDate(dateOf(item.start_at))}<b>{timeOf(item.start_at)}－{timeOf(item.end_at)}</b></>
             : formatSlot(item.start_at, item.end_at)}</dd></div>
-          <div><dt>使用空間</dt><dd>{room ? roomLabel(room) : '已移除的場地'}</dd></div>
+          <div><dt>使用空間</dt><dd>{room ? roomLabel(room) : '已停用的場地'}</dd></div>
           {item.organizer_name && <div><dt>預約人</dt><dd>{item.organizer_name}<br /><a href={`mailto:${item.organizer_email}`}>{item.organizer_email}</a></dd></div>}
           {item.attendees.length > 0 && (
             <div><dt>受邀者（{item.attendees.length}）</dt><dd className="people">

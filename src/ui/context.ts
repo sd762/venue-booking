@@ -29,7 +29,7 @@ export const floorNumber = (floor: string) => (/^(B|地下)/i.test(floor) ? -1 :
 export const roomLabel = (room: Room) => `${room.building}－${room.name}`;
 export const roomName = (rooms: Room[], id: string) => {
   const room = rooms.find((r) => r.id === id);
-  return room ? roomLabel(room) : '已移除的場地';
+  return room ? roomLabel(room) : '已停用的場地';
 };
 
 /** 讀取資料；參數或版本改變時重讀，只採用最後一次請求的結果。 */
