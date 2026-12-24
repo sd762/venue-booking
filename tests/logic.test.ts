@@ -57,7 +57,8 @@ describe('受邀者', () => {
     const url = new URL(calendarLink({
       title: '週會 & 檢討', description: '', place: '本館－會議室一', attendees: ['a@b.co', 'c@d.co'],
       start: '2026-12-24T01:00:00.000Z', end: '2026-12-24T02:00:00Z',
-    }));
+    }, 'me@hok1.com.tw'));
+    expect(url.searchParams.get('authuser')).toBe('me@hok1.com.tw');
     expect(url.searchParams.get('add')).toBe('a@b.co,c@d.co');
     expect(url.searchParams.get('dates')).toBe('20261224T010000Z/20261224T020000Z');
     expect(url.searchParams.get('text')).toBe('週會 & 檢討');

@@ -1,12 +1,14 @@
 import { useState } from 'react';
 import { calendarLink, type CalendarEvent } from '../data/attendees';
 import { formatSlot } from '../data/time';
+import { useApp } from './context';
 import { Dialog } from './Dialog';
 
 export interface Invitation { events: CalendarEvent[]; updated: boolean }
 
 /** 預約成立後，帶使用者到 Google 日曆寄出邀請 */
 export function InviteDialog({ invitation, onClose }: { invitation: Invitation; onClose(): void }) {
+  const { api, me } = useApp();
   const { events, updated } = invitation;
   const [opened, setOpened] = useState<Set<number>>(new Set());
   const count = events[0].attendees.length;
@@ -19,7 +21,7 @@ export function InviteDialog({ invitation, onClose }: { invitation: Invitation; 
           {events.map((event, i) => (
             <li key={event.start}>
               <span>{formatSlot(event.start, event.end)}</span>
-              <a className={`button${opened.has(i) ? '' : ' primary'}`} href={calendarLink(event)} target="_blank" rel="noreferrer"
+              <a className={`button${opened.has(i) ? '' : ' primary'}`} href={calendarLink(event, api.demo ? '' : me.email)} target="_blank" rel="noreferrer"
                 onClick={() => setOpened(new Set(opened).add(i))}>{opened.has(i) ? '再開一次' : '寄出 Google 邀請'}</a>
             </li>
           ))}

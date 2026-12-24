@@ -26,13 +26,15 @@ export interface CalendarEvent {
   title: string; description: string; place: string; start: string; end: string; attendees: string[];
 }
 
-/** Google 日曆的新增活動頁，內容與邀請對象都先填好；使用者按「儲存」後由 Google 寄出邀請。 */
-export function calendarLink(event: CalendarEvent): string {
+/** Google 日曆的新增活動頁，內容與邀請對象都先填好；使用者按「儲存」後由 Google 寄出邀請。
+ * 瀏覽器登入多個 Google 帳號時，用 account 指定以哪一個寄出。 */
+export function calendarLink(event: CalendarEvent, account: string): string {
   const stamp = (iso: string) => new Date(iso).toISOString().replace(/[-:]|\.\d{3}/g, '');
   const query = new URLSearchParams({
     action: 'TEMPLATE', text: event.title, location: event.place, details: event.description,
     dates: `${stamp(event.start)}/${stamp(event.end)}`,
   });
+  if (account) query.set('authuser', account);
   if (event.attendees.length) query.set('add', event.attendees.join(','));
   return `https://calendar.google.com/calendar/render?${query}`;
 }
