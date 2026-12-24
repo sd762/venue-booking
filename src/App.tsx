@@ -59,11 +59,12 @@ export function App({ api }: { api: Api }) {
     return (
       <main className="login">
         <h1>場地預約</h1>
-        <p>請用公司的 Google 帳號登入。</p>
+        <p>查看公司場地的空檔、預約場地，以及登記鑰匙。請用公司的 Google 帳號登入。</p>
         {problem && <p className="problem">{problem}</p>}
         <button type="button" className="primary" onClick={() => {
           api.signIn().catch((error) => setProblem(explain(error)));
         }}>使用 Google 登入</button>
+        <a href="./privacy.html">隱私權說明</a>
       </main>
     );
   }
