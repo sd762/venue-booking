@@ -13,7 +13,7 @@ const TEXT: Record<Kind, [string, string]> = {
 
 /** 自己的預約可以做的事：編輯、釋放、取消 */
 export function BookingActions({ booking, onDone }: { booking: MyBooking; onDone?(): void }) {
-  const { api, rooms, book, invite } = useApp();
+  const { api, rooms, mailing, book, invite } = useApp();
   const now = useNow();
   const { busy, run } = useAction();
   const [pending, setPending] = useState<Kind | null>(null);
@@ -51,7 +51,7 @@ export function BookingActions({ booking, onDone }: { booking: MyBooking; onDone
             title: booking.title, description: booking.description, place: roomName(rooms, booking.room_id),
             start: booking.start_at, end: booking.end_at, attendees: booking.attendees,
           }] });
-        }}>寄邀請</button>
+        }}>{mailing ? '另外通知' : '寄邀請'}</button>
       )}
       {inUse && <button type="button" onClick={() => setPending('release')}>釋放會議室</button>}
       <button type="button" className="danger-text" onClick={() => setPending('cancel')}>取消</button>
@@ -67,7 +67,7 @@ export function BookingActions({ booking, onDone }: { booking: MyBooking; onDone
           )}
           <p>{pending === 'release' ? '剩下的時間會立即開放給其他人預約。' : '時段會立即釋出，取消後無法復原。'}</p>
           {pending !== 'release' && booking.attendees.length > 0 && (
-            <p className="hint">如果已寄出 Google 日曆邀請，請一併到 Google 日曆刪除那場活動，與會者才會收到取消通知。</p>
+            <p className="hint">{mailing && '系統會寄信通知與會人員。'}如果另外寄過 Google 日曆邀請，請一併到 Google 日曆刪除那場活動，與會者才會收到取消通知。</p>
           )}
         </Confirm>
       )}

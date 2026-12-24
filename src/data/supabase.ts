@@ -1,6 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 import { hasCode } from './errors';
-import type { Announcement, AnnouncementRow, Api, AuditRow, BookingRecord, KeyLoan, Me, MyBooking, Occurrence, Person, Room, UserRow } from './types';
+import type { Announcement, AnnouncementRow, Api, AuditRow, BookingRecord, KeyLoan, Me, MyBooking, Occurrence, Person, Room, UserRow, MailStatus } from './types';
 
 export function createSupabaseApi(url: string, key: string): Api {
   const client = createClient(url, key, { auth: { flowType: 'pkce' } });
@@ -53,6 +53,9 @@ export function createSupabaseApi(url: string, key: string): Api {
     announcements: () => call<Announcement[]>('list_announcements'),
     markRead: (ids) => call('mark_announcements_read', { p_ids: ids }),
     policy: () => call<string>('get_page', { p_key: 'policy' }),
+    mailing: () => call<boolean>('mail_active'),
+    mailStatus: () => call<MailStatus>('admin_mail_status'),
+    saveMail: (keyHash, enabled) => call('admin_save_mail', { p_key_hash: keyHash, p_enabled: enabled }),
     allAnnouncements: () => call<AnnouncementRow[]>('admin_list_announcements'),
     saveAnnouncement: (item) => call('admin_save_announcement', { p_item: item }),
     deleteAnnouncement: (id) => call('admin_delete_announcement', { p_id: id }),

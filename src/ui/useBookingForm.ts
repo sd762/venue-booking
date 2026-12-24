@@ -15,7 +15,7 @@ export interface BookingDraft {
 
 /** 預約表單的狀態與規則，快速預約視窗和預約精靈共用。 */
 export function useBookingForm(draft: BookingDraft, onSaved: () => void) {
-  const { api, rooms, invite } = useApp();
+  const { api, rooms, mailing, invite } = useApp();
   const now = useNow();
   const { busy, run } = useAction();
   const editing = Boolean(draft.occurrenceId);
@@ -93,15 +93,16 @@ export function useBookingForm(draft: BookingDraft, onSaved: () => void) {
     const times = chosen.map(({ start, end }) => ({ start, end }));
     const content = JSON.stringify([form.roomId, details, times]);
     if (request.current.content !== content) request.current = { content, id: crypto.randomUUID() };
+    const mailed = mailing ? `，通知信會寄給您${form.attendees.length ? `和 ${form.attendees.length} 位與會人員` : ''}` : '';
     const saved = editing
-      ? await run(() => api.updateOccurrence(draft.occurrenceId!, form.roomId, chosen[0], details), '預約已更新')
+      ? await run(() => api.updateOccurrence(draft.occurrenceId!, form.roomId, chosen[0], details), `預約已更新${mailing ? '，有變動時會寄出通知信' : ''}`)
       : await run(
         () => api.createBooking(request.current.id, form.roomId, details, times),
-        chosen.length > 1 ? `預約成功，共 ${chosen.length} 場` : '預約成功',
+        `預約成功${chosen.length > 1 ? `，共 ${chosen.length} 場` : ''}${mailed}`,
       );
     if (!saved) return;
     onSaved();
-    if (form.attendees.length) {
+    if (form.attendees.length && !mailing) {
       const place = roomName(rooms, form.roomId);
       invite({ updated: editing, events: times.map((time) => ({ ...time, place, title: form.title.trim(), description: form.description.trim(), attendees: form.attendees })) });
     }

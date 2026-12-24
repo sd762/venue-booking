@@ -11,7 +11,7 @@ interface Item extends ImportRow { request: string; chosen: boolean; result: '' 
 
 /** 用 Excel 一次建立多筆預約；逐列確認後才寫入。 */
 export function ImportDialog({ onClose }: { onClose(): void }) {
-  const { api, rooms, refresh, notify } = useApp();
+  const { api, rooms, mailing, refresh, notify } = useApp();
   const [items, setItems] = useState<Item[] | null>(null);
   const [problem, setProblem] = useState('');
   const [busy, setBusy] = useState('');
@@ -88,7 +88,7 @@ export function ImportDialog({ onClose }: { onClose(): void }) {
                 <span>第 {i.line} 列　{i.title || '（沒有主題）'}
                   <small>{i.room ? roomLabel(i.room) : ''}{i.date && ` · ${formatDate(i.date)} ${i.start}–${i.end}`}{i.attendees.length > 0 && ` · 邀請 ${i.attendees.length} 位`}</small>
                   {i.problem && <small className="bad">{i.problem}</small>}
-                  {i.result === 'saved' && <small className="ok">已建立{i.attendees.length > 0 && '，請到「我的預約」寄出邀請'}</small>}</span>
+                  {i.result === 'saved' && <small className="ok">已建立{!mailing && i.attendees.length > 0 && '，請到「我的預約」寄出邀請'}</small>}</span>
               </label></li>
             ))}
           </ul>

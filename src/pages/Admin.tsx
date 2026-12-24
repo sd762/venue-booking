@@ -1,12 +1,12 @@
 import { useState, type CSSProperties } from 'react';
 import { addDays, dateOf, formatMoment, formatSlot, toIso } from '../data/time';
 import type { BookingRecord, Room } from '../data/types';
-import { Announcements, Contacts, PolicyEditor } from './AdminContent';
+import { Announcements, Contacts, Mail, PolicyEditor } from './AdminContent';
 import { PageHead } from '../ui/PageHead';
 import { roomLabel, roomName, useAction, useApp, useLoad } from '../ui/context';
 import { Confirm, Dialog } from '../ui/Dialog';
 
-const TABS = { rooms: '場地', blackouts: '停用時段', bookings: '所有預約', notices: '公告', policy: '管理辦法', contacts: '通訊錄', users: '使用者', audit: '操作紀錄' };
+const TABS = { rooms: '場地', blackouts: '停用時段', bookings: '所有預約', notices: '公告', policy: '管理辦法', contacts: '通訊錄', mail: '通知信', users: '使用者', audit: '操作紀錄' };
 
 export function Admin() {
   const [tab, setTab] = useState<keyof typeof TABS>('rooms');
@@ -24,6 +24,7 @@ export function Admin() {
       {tab === 'notices' && <Announcements />}
       {tab === 'policy' && <PolicyEditor />}
       {tab === 'contacts' && <Contacts />}
+      {tab === 'mail' && <Mail />}
       {tab === 'users' && <Users />}
       {tab === 'audit' && <Audit />}
     </section>
@@ -147,7 +148,7 @@ function Blackouts() {
 }
 
 function Bookings() {
-  const { api, rooms } = useApp();
+  const { api, rooms, mailing } = useApp();
   const { busy, run } = useAction();
   const today = dateOf(Date.now());
   const [range, setRange] = useState({ from: today, to: addDays(today, 90) });
@@ -193,7 +194,7 @@ function Bookings() {
         <Confirm title="取消這場預約？" action="取消預約" busy={busy} onClose={() => setRemoving(null)}
           onConfirm={() => void run(() => api.cancelOccurrence(removing.id, false), '預約已取消').then((ok) => ok && setRemoving(null))}>
           <p>{removing.title}<br />{roomName(rooms, removing.room_id)}，{formatSlot(removing.start_at, removing.end_at)}<br />{removing.organizer_name}</p>
-          <p>時段會立即釋出，取消後無法復原。系統不會通知預約人，請另外告知。</p>
+          <p>時段會立即釋出，取消後無法復原。{mailing ? '系統會寄信通知預約人和與會人員。' : '系統不會通知預約人，請另外告知。'}</p>
         </Confirm>
       )}
     </>
@@ -235,7 +236,7 @@ function Users() {
 const ACTIONS: Record<string, string> = {
   'booking.create': '建立預約', 'booking.update': '修改預約', 'booking.cancel': '取消預約', 'booking.release': '提前結束',
   'room.save': '儲存場地', 'blackout.add': '停用場地', 'blackout.remove': '恢復開放', 'user.save': '變更使用者',
-  'announcement.save': '儲存公告', 'announcement.delete': '刪除公告', 'page.save': '修改管理辦法', 'contacts.import': '匯入通訊錄',
+  'announcement.save': '儲存公告', 'announcement.delete': '刪除公告', 'page.save': '修改管理辦法', 'contacts.import': '匯入通訊錄', 'mail.save': '通知信設定',
 };
 
 function Audit() {

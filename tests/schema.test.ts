@@ -309,3 +309,60 @@ describe('搬入舊站預約', () => {
     await expect(load(AMY, [old(4, 20, 21, 'amy@hok6.com.tw')])).rejects.toThrow('ADMIN_ONLY');
   });
 });
+
+describe('通知信', () => {
+  const KEY = 'test-key';
+  const anon = (sql: string, params: unknown[] = []) => db.transaction(async (tx: Transaction) => {
+    await tx.exec('set local role anon');
+    return (await tx.query<Row>(sql, params)).rows;
+  });
+  const claim = () => anon('select * from mail_claim($1)', [KEY]);
+  const enable = (on: boolean) => as(ADMIN, `select admin_save_mail(encode(sha256(convert_to($1,'UTF8')),'hex'), $2)`, [KEY, on]);
+  beforeEach(async () => { await db.exec('delete from public.mail_outbox'); await enable(true); });
+
+  it('沒有啟用時不排信', async () => {
+    await enable(false);
+    await book(AMY, 1, 2);
+    await enable(true);
+    expect(await claim()).toHaveLength(0);
+  });
+
+  it('只有連線碼正確才領得到信，一般使用者不能領', async () => {
+    await book(AMY, 1, 2, { attendees: ['ben@hok1.com.tw'], priv: true });
+    await expect(anon('select * from mail_claim($1)', ['wrong'])).rejects.toThrow('NOT_ALLOWED');
+    await expect(anon('select * from mail_outbox')).rejects.toThrow('permission denied');
+    await expect(as(AMY, 'select * from mail_claim($1)', [KEY])).rejects.toThrow('permission denied');
+    await expect(as(AMY, 'select admin_mail_status()')).rejects.toThrow('ADMIN_ONLY');
+    const [mail] = await claim();
+    expect(mail).toMatchObject({ kind: 'created', payload: { title: '週會', organizer: { email: 'amy@hok6.com.tw' }, attendees: [{ email: 'ben@hok1.com.tw' }] } });
+    expect(mail.payload.slots).toHaveLength(1);
+    expect(await claim()).toHaveLength(0);
+    await anon('select mail_done($1,$2,$3)', [KEY, mail.id, '']);
+    const [{ s }] = await as(ADMIN, 'select admin_mail_status() s');
+    expect(s.mails[0]).toMatchObject({ title: '週會', attendees: 1, failed: false });
+    expect(s.mails[0].sent_at).toBeTruthy();
+    expect((await as(AMY, 'select mail_active() a'))[0].a).toBe(true);
+  });
+
+  it('改時間、移除受邀者與取消都會通知；沒有變動就不寄', async () => {
+    await book(AMY, 1, 2, { attendees: ['ben@hok1.com.tw', 'c@example.com'], more: [[25, 26], [49, 50]] });
+    await claim();
+    const mine = await as(AMY, 'select * from list_my_bookings() order by start_at');
+    const update = (start: number, attendees: string[]) => as(AMY, 'select update_occurrence($1,$2,$3,$4,$5,$6,false,0,$7)',
+      [mine[0].id, room, at(start), at(start + 1), '週會', '內容', attendees]);
+    await update(1, ['ben@hok1.com.tw', 'c@example.com']);
+    expect(await claim()).toHaveLength(0);
+    await update(3, ['ben@hok1.com.tw', 'c@example.com']);
+    const moved = await claim();
+    expect(moved.map((m) => [m.kind, m.payload.slots.length])).toEqual([['updated', 1]]);
+    expect(moved[0].payload.note).not.toBe('');
+    await update(3, ['ben@hok1.com.tw']);
+    const removed = await claim();
+    expect(removed.map((m) => [m.kind, m.payload.attendees.length, m.payload.slots.length])).toEqual([['updated', 1, 3], ['removed', 1, 3]]);
+    await as(ADMIN, 'select cancel_occurrence($1, true)', [mine[1].id]);
+    const [cancelled] = await claim();
+    expect(cancelled).toMatchObject({ kind: 'cancelled' });
+    expect(cancelled.payload.slots).toHaveLength(2);
+    expect(cancelled.payload.note).toContain('管理員');
+  });
+});

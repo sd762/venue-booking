@@ -64,6 +64,8 @@ export interface Api {
   announcements(): Promise<Announcement[]>;
   markRead(ids: string[]): Promise<void>;
   policy(): Promise<string>;
+  /** 自動通知信是否正常運作 */
+  mailing(): Promise<boolean>;
   createBooking(requestId: string, roomId: string, details: BookingDetails, slots: Slot[]): Promise<void>;
   updateOccurrence(id: string, roomId: string, slot: Slot, details: BookingDetails): Promise<void>;
   cancelOccurrence(id: string, following: boolean): Promise<void>;
@@ -82,4 +84,15 @@ export interface Api {
   savePolicy(body: string): Promise<void>;
   importContacts(contacts: Person[], replace: boolean): Promise<void>;
   audit(): Promise<AuditRow[]>;
+  mailStatus(): Promise<MailStatus>;
+  /** keyHash 留空時沿用原本的驗證碼 */
+  saveMail(keyHash: string, enabled: boolean): Promise<void>;
+}
+
+export interface MailStatus {
+  connected: boolean; enabled: boolean; last_seen_at: string | null;
+  mails: {
+    id: number; kind: 'created' | 'updated' | 'cancelled' | 'removed'; title: string; organizer: string; attendees: number;
+    created_at: string; sent_at: string | null; error: string; failed: boolean;
+  }[];
 }

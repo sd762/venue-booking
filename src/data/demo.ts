@@ -146,6 +146,10 @@ export function createDemoApi(storage: Pick<Storage, 'getItem' | 'setItem'> | nu
       .map((a) => ({ ...a, is_read: state.reads.includes(a.id) })),
     markRead: (ids) => commit((draft) => { draft.reads = [...new Set([...draft.reads, ...ids])]; }),
     policy: async () => state.policy,
+    // 試用模式不會寄信
+    mailing: async () => false,
+    mailStatus: async () => ({ connected: false, enabled: false, last_seen_at: null, mails: [] }),
+    saveMail: async () => fail('MAIL_DEMO'),
     allAnnouncements: async () => state.announcements,
     saveAnnouncement: (item) => commit((draft) => {
       if (item.end_at && Date.parse(item.end_at) <= Date.parse(item.start_at)) fail('announcements_valid_period');

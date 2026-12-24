@@ -6,12 +6,14 @@ import type { BookingDraft } from './useBookingForm';
 
 export interface AppState {
   api: Api; me: Me; rooms: Room[]; people: Person[];
+  /** 系統會自動寄出通知信 */
+  mailing: boolean;
   /** 資料有異動時遞增，各頁據此重新讀取 */
   version: number;
   refresh(): void;
   /** 開啟快速預約或修改視窗 */
   book(draft: BookingDraft): void;
-  /** 請使用者到 Google 日曆寄出邀請 */
+  /** 請使用者自己寄出邀請 */
   invite(invitation: Invitation): void;
   notify(message: string, tone?: 'ok' | 'error'): void;
 }

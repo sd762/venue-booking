@@ -173,3 +173,50 @@ export function Contacts() {
     </>
   );
 }
+
+const MAIL_KINDS = { created: '預約成立', updated: '預約變更', cancelled: '預約取消', removed: '移除與會者' };
+
+export function Mail() {
+  const { api } = useApp();
+  const { busy, run } = useAction();
+  const { data, error } = useLoad(() => api.mailStatus(), []);
+  const [hash, setHash] = useState('');
+  const online = Boolean(data?.last_seen_at) && Date.now() - Date.parse(data!.last_seen_at!) < 15 * 60_000;
+  return (
+    <>
+      <div className="section-head"><h2>通知信</h2>
+        {data?.connected && <button type="button" disabled={busy} onClick={() => void run(() => api.saveMail('', !data.enabled), data.enabled ? '已停止寄信' : '已開始寄信')}>{data.enabled ? '停止寄信' : '開始寄信'}</button>}
+      </div>
+      {error && <p className="problem">{error}</p>}
+      {data && (
+        <>
+          <p className={!data.connected || !data.enabled || online ? 'hint' : 'problem'}>
+            {!data.connected ? '還沒有接上寄件信箱，系統不會寄信。'
+              : !data.enabled ? '已停止寄信。停止期間的預約不會補寄。'
+                : online ? `運作正常，最近一次檢查是 ${formatMoment(data.last_seen_at!)}。預約成立、變更和取消時會自動寄信。`
+                  : `寄信程式${data.last_seen_at ? `從 ${formatMoment(data.last_seen_at)} 起` : ''}沒有回應，請確認 Google Apps Script 的授權和觸發條件。`}
+          </p>
+          <details className="panel" open={!data.connected}>
+            <summary>{data.connected ? '更換寄件信箱' : '接上寄件信箱'}</summary>
+            <form className="form" onSubmit={(e) => { e.preventDefault(); void run(() => api.saveMail(hash, true), '已接上寄件信箱').then((ok) => ok && setHash('')); }}>
+              <label className="wide">寄信程式的驗證碼<input required value={hash} placeholder="執行 setup 後，紀錄裡顯示的 64 碼" onChange={(e) => setHash(e.target.value)} /></label>
+              <button type="submit" className="primary" disabled={busy || !hash.trim()}>儲存並開始寄信</button>
+            </form>
+          </details>
+          <div className="section-head"><h2>最近的信件</h2></div>
+          {data.mails.length === 0 && <p className="empty">還沒有寄過信。</p>}
+          <ul className="list">
+            {data.mails.map((m) => (
+              <li key={m.id}>
+                <div className="grow"><h2>{m.title}<span className="tag">{MAIL_KINDS[m.kind]}</span></h2>
+                  <p>{formatMoment(m.created_at)}　{m.organizer}{m.attendees > 0 && `，與會者 ${m.attendees} 位`}</p>
+                  {m.error && !m.sent_at && <p className="problem">{m.error}</p>}</div>
+                <span className={`status ${m.sent_at ? 'free' : m.failed ? 'busy' : ''}`}>{m.sent_at ? '已寄出' : m.failed ? '沒有寄出' : '等待寄出'}</span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </>
+  );
+}
