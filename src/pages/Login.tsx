@@ -10,7 +10,7 @@ export function Login({ problem, onSignIn }: { problem: string; onSignIn(): Prom
         <div>
           <p className="login-kicker">HOK ROOMS WORKSPACE</p>
           <h1>讓每一場會議，<br />從找到空間開始順利。</h1>
-          <p>九間會議室，一眼掌握。空間預約、與會邀請與使用數據，都在同一個地方。</p>
+          <p>所有會議室，一眼掌握。空間預約、與會邀請與使用數據，都在同一個地方。</p>
         </div>
         <ul>
           <li><Icon name="check" />即時時段與衝突檢查</li>

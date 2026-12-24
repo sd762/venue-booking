@@ -520,7 +520,7 @@ kbd { padding: 3px 8px; border: 1px solid var(--rule-strong); border-bottom-widt
 .tour-card footer { display: flex; align-items: center; gap: 8px; margin-top: 16px; }
 .tour-card .link { margin-right: auto; }
 
-/* 投放模式：九間一頁看完，字隨螢幕放大 */
+/* 投放模式：所有場地一頁看完，字隨螢幕放大 */
 .projecting main { min-height: 100vh; display: grid; padding: 2vh 1.6vw; }
 .projecting main > section { display: flex; flex-direction: column; min-width: 0; }
 .projecting .page-head { margin-bottom: 1.6vh; }
@@ -529,14 +529,16 @@ kbd { padding: 3px 8px; border: 1px solid var(--rule-strong); border-bottom-widt
 .projecting .clock-box .project { opacity: .35; }
 .projecting .clock-box .project:is(:hover, :focus-visible) { opacity: 1; }
 @media (min-width: 1000px) {
-  .projecting .room-cards { flex: 1; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: 1fr; gap: 1vw; }
-  .projecting .room-card { padding: 1vw 1.1vw; }
-  .projecting .room-card h2 { font-size: 1.5vw; }
-  .projecting .room-card :is(header p, .current p, footer p) { font-size: 1vw; }
+  .projecting .room-cards { flex: 1; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: 1fr; gap: .8vw; }
+  .projecting .room-card { padding: .6vw 1vw; }
+  .projecting .room-card h2 { font-size: 1.4vw; line-height: 1.35; }
+  .projecting .room-card :is(header p, .current p, footer p) { font-size: 1vw; line-height: 1.4; }
+  .projecting .room-card footer { padding-top: .4vw; }
+  .projecting .room-card footer p { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
   .projecting .status { font-size: 1vw; }
   .projecting .current strong { font-size: 1.35vw; }
-  .projecting .current { margin: .8vw 0; }
-  .projecting .mini-scale { font-size: .8vw; }
+  .projecting .current { margin: .45vw 0; min-height: 0; }
+  .projecting .mini-scale { font-size: .8vw; margin: .2vw 0 .4vw; }
 }
 
 /* 版面密度 */
