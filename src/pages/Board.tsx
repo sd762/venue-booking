@@ -56,7 +56,7 @@ export function Board({ projecting, onProject }: { projecting: boolean; onProjec
       {!projecting && data && <Agenda items={mine} summary={summary} onOpen={setDetail} />}
       <div className="room-cards">
         {rooms.filter((r) => r.active).map((room) => (
-          <RoomCard key={room.id} room={room} now={now} today={today} loaded={Boolean(data)}
+          <RoomCard key={room.id} room={room} now={now} today={today} loaded={Boolean(data)} projecting={projecting}
             items={(data ?? []).filter((o) => o.room_id === room.id)} onOpen={setDetail} />
         ))}
       </div>
@@ -65,8 +65,8 @@ export function Board({ projecting, onProject }: { projecting: boolean; onProjec
   );
 }
 
-function RoomCard({ room, items, now, today, loaded, onOpen }: {
-  room: Room; items: Occurrence[]; now: number; today: string; loaded: boolean; onOpen(item: Occurrence): void;
+function RoomCard({ room, items, now, today, loaded, projecting, onOpen }: {
+  room: Room; items: Occurrence[]; now: number; today: string; loaded: boolean; projecting: boolean; onOpen(item: Occurrence): void;
 }) {
   const { book } = useApp();
   const from = Date.parse(toIso(today, minutesToTime(HOURS.open * 60)));
@@ -75,7 +75,9 @@ function RoomCard({ room, items, now, today, loaded, onOpen }: {
   const current = items.find((o) => Date.parse(o.start_at) <= now && now < Date.parse(o.end_at));
   const later = items.filter((o) => Date.parse(o.start_at) > now);
   const next = later.find((o) => o.kind !== 'setup');
-  const nameOf = (o: Occurrence) => (o.kind === 'setup' ? `場佈：${o.title ?? '已預約'}` : o.title ?? '已預約');
+  // 投放畫面是給所有人看的，不公開的內容一律遮住
+  const hidden = (o: Occurrence) => projecting && o.is_private;
+  const nameOf = (o: Occurrence) => (hidden(o) ? '已預約' : o.kind === 'setup' ? `場佈：${o.title ?? '已預約'}` : o.title ?? '已預約');
   const until = later[0] ? timeOf(later[0].start_at) : now < to ? '18:00' : '';
   return (
     <article className="room-card" style={{ '--room': room.color } as CSSProperties}>
@@ -86,15 +88,15 @@ function RoomCard({ room, items, now, today, loaded, onOpen }: {
       <div className="current">
         <strong>{!loaded ? '讀取中…' : current ? nameOf(current) : '目前無會議'}</strong>
         <p>{!loaded ? ' ' : current
-          ? `${timeOf(current.start_at)}－${timeOf(current.end_at)}${current.organizer_name ? ` · ${current.organizer_name}` : ''}`
-          : `${until ? `空閒至 ${until}，` : ''}可立即使用`}</p>
+          ? `${timeOf(current.start_at)}－${timeOf(current.end_at)}${current.organizer_name && !hidden(current) ? ` · ${current.organizer_name}` : ''}`
+          : `${until ? `空閒至 ${until}，` : ''}目前可使用`}</p>
       </div>
       <div className="mini-track">
         {items.filter((o) => Date.parse(o.end_at) > from && Date.parse(o.start_at) < to).map((o) => {
           const left = place(Date.parse(o.start_at));
           const label = `${timeOf(o.start_at)}–${timeOf(o.end_at)} ${nameOf(o)}`;
           return <button key={o.id} type="button" className={o.kind} title={label} aria-label={label}
-            style={{ left: `${left}%`, width: `${place(Date.parse(o.end_at)) - left}%` }} onClick={() => onOpen(o)} />;
+            style={{ left: `${left}%`, width: `${place(Date.parse(o.end_at)) - left}%` }} disabled={projecting} onClick={() => onOpen(o)} />;
         })}
         {now >= from && now <= to && <i className="now" style={{ left: `${place(now)}%` }} />}
       </div>

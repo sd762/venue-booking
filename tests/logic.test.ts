@@ -1,6 +1,13 @@
+import { unzipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
 import { calendarLink, parseEmails } from '../src/data/attendees';
+import { analyze } from '../src/data/analytics';
 import { createDemoApi } from '../src/data/demo';
+import { toCsv } from '../src/data/files';
+import { IMPORT_HEADERS, parseRows } from '../src/data/importRows';
+import { parseRequest } from '../src/data/parseRequest';
+import type { BookingRecord, Room } from '../src/data/types';
+import { writeXlsx } from '../src/data/xlsx';
 import { explain } from '../src/data/errors';
 import { repeatDates } from '../src/data/recurrence';
 import { addDays, dateOf, formatSlot, timeOf, toIso } from '../src/data/time';
@@ -62,5 +69,65 @@ describe('受邀者', () => {
     expect(url.searchParams.get('add')).toBe('a@b.co,c@d.co');
     expect(url.searchParams.get('dates')).toBe('20261224T010000Z/20261224T020000Z');
     expect(url.searchParams.get('text')).toBe('週會 & 檢討');
+  });
+});
+
+describe('口語搜尋', () => {
+  // 2026-12-24 是星期四
+  const now = Date.parse('2026-12-24T10:00:00+08:00');
+  const rooms = [{ building: '本館', equipment: ['投影機'] }, { building: '法人館', equipment: ['視訊設備'] }] as Room[];
+  it.each([
+    ['明天下午2點 8人 開1.5小時', { date: '2026-12-25', start: '14:00', people: 8, minutes: 90 }],
+    ['下週三早上十點半 法人館 要視訊', { date: '2026-12-30', start: '10:30', building: '法人館', equipment: '視訊設備' }],
+    ['週日下午兩點到四點', { date: '2026-12-27', start: '14:00', minutes: 120 }],
+    ['1/5 09:30 半小時 十二人', { date: '2027-01-05', start: '09:30', minutes: 30, people: 12 }],
+    ['2小時半 投影機', { minutes: 150, equipment: '投影機' }],
+    ['隨便', {}],
+  ])('%s', (text, expected) => expect(parseRequest(text, now, rooms)).toEqual(expected));
+});
+
+describe('Excel 匯入', () => {
+  const rooms = [
+    { id: 'a', building: '本館', name: '視聽室', active: true }, { id: 'b', building: '法人館', name: '視聽室', active: true },
+  ] as Room[];
+  const row = (...cells: (string | number)[]) => cells;
+  it('範本寫出後讀得回來', () => {
+    const file = writeXlsx([{ name: '範本', rows: [['館別', '時間'], ['A & <B>', '0900']], widths: [10, 10], blankRows: 2 }]);
+    expect(Object.keys(unzipSync(file))).toContain('xl/worksheets/sheet1.xml');
+  });
+  it('接受文字與 Excel 數值的日期時間，問題列附上原因', () => {
+    const list = parseRows([
+      IMPORT_HEADERS,
+      row('本館', '視聽室', '2027/1/5', '900', '1030', '週會', '', 'a@b.co; c@d.co'),
+      row('法人館', '視聽室', 46392, 0.375, 0.5, '訓練'),
+      row('', '視聽室', '2027/1/5', '0900', '1000', 'x'),
+      row('本館', '視聽室', '2027/2/30', '0900', '1000', 'x'),
+      row('本館', '視聽室', '2027/1/5', '1000', '1100', 'x'),
+      row('', '', '', ''),
+    ], rooms, Date.parse('2026-12-24T00:00:00Z'));
+    expect(list.map((r) => r.problem)).toEqual(['', '', '「視聽室」不只一間，請填寫館別', '日期格式不正確，請用 YYYY/MM/DD', '和檔案中前面的列時間重疊']);
+    expect(list[0]).toMatchObject({ line: 2, date: '2027-01-05', start: '09:00', end: '10:30', attendees: ['a@b.co', 'c@d.co'] });
+    expect(list[1]).toMatchObject({ date: '2027-01-05', start: '09:00', end: '12:00' });
+  });
+});
+
+describe('匯出', () => {
+  it('CSV 會跳脫逗號並避免公式', () => {
+    expect(toCsv([['a,b', '=1+1', 3]])).toBe('\ufeff"a,b",\'=1+1,3\r\n');
+  });
+});
+
+describe('空間分析', () => {
+  it('使用率只計開放時段，取消率以全部會議計算', () => {
+    const record = (room: string, start: string, end: string, status = 'confirmed') => ({
+      id: start, room_id: room, start_at: `2026-12-${start}:00+08:00`, end_at: `2026-12-${end}:00+08:00`, status, domain: 'hok1.com.tw',
+    }) as BookingRecord;
+    const rooms = [{ id: 'a' }, { id: 'b' }] as Room[];
+    const r = analyze([
+      record('a', '21T08:00', '21T18:00'), record('a', '22T17:00', '22T20:00'), record('b', '22T09:00', '22T10:00', 'cancelled'),
+    ], rooms, '2026-12-21', '2026-12-22', 'confirmed');
+    expect(r).toMatchObject({ count: 2, hoursPerRoom: 6.5, usage: 27.5, cancelRate: 33.3 });
+    expect(r.trend.map((t) => t.count)).toEqual([1, 1]);
+    expect(r.ranking.map((x) => x.count)).toEqual([2, 0]);
   });
 });

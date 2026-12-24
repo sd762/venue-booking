@@ -1,7 +1,10 @@
 import { useEffect, useRef, type CSSProperties, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 
 export function Dialog({ title, kicker, color, onClose, children }: {
-  title: string; kicker?: string; color?: string; onClose(): void; children: ReactNode;
+  title: string; kicker?: string; color?: string;
+  /** 沒有給就不能直接關閉 */
+  onClose?(): void; children: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -9,27 +12,28 @@ export function Dialog({ title, kicker, color, onClose, children }: {
     if (!dialog.open) dialog.showModal();
     return () => dialog.close();
   }, []);
-  return (
-    <dialog ref={ref} aria-label={title} onCancel={(e) => { e.preventDefault(); onClose(); }}>
+  // 掛在 body 下，表單裡再開視窗時才不會誤送外層表單
+  return createPortal(
+    <dialog ref={ref} aria-label={title} onCancel={(e) => { e.preventDefault(); onClose?.(); }}>
       <header className="dialog-head" style={{ '--room': color } as CSSProperties}>
         {color && <i className="bar" />}
         <div>{kicker && <p className="kicker">{kicker}</p>}<h2>{title}</h2></div>
-        <button type="button" className="icon round" aria-label="關閉" onClick={onClose}>✕</button>
+        {onClose && <button type="button" className="icon round" aria-label="關閉" onClick={onClose}>✕</button>}
       </header>
       {children}
-    </dialog>
+    </dialog>, document.body,
   );
 }
 
-export function Confirm({ title, children, action, busy, onConfirm, onClose }: {
-  title: string; children: ReactNode; action: string; busy: boolean; onConfirm(): void; onClose(): void;
+export function Confirm({ title, children, action, tone = 'danger', busy, onConfirm, onClose }: {
+  title: string; children: ReactNode; action: string; tone?: 'danger' | 'primary'; busy: boolean; onConfirm(): void; onClose(): void;
 }) {
   return (
     <Dialog title={title} onClose={onClose}>
       <div className="dialog-body">{children}</div>
       <footer className="dialog-foot">
         <button type="button" onClick={onClose}>返回</button>
-        <button type="button" className="danger" disabled={busy} onClick={onConfirm}>{action}</button>
+        <button type="button" className={tone} disabled={busy} onClick={onConfirm}>{action}</button>
       </footer>
     </Dialog>
   );

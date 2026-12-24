@@ -1,11 +1,12 @@
 import { useState, type CSSProperties } from 'react';
 import { addDays, dateOf, formatMoment, formatSlot, toIso } from '../data/time';
-import type { Room } from '../data/types';
+import type { BookingRecord, Room } from '../data/types';
+import { Announcements, Contacts, PolicyEditor } from './AdminContent';
 import { PageHead } from '../ui/PageHead';
 import { roomLabel, roomName, useAction, useApp, useLoad } from '../ui/context';
-import { Dialog } from '../ui/Dialog';
+import { Confirm, Dialog } from '../ui/Dialog';
 
-const TABS = { rooms: '場地', blackouts: '停用時段', bookings: '所有預約', users: '使用者', audit: '操作紀錄' };
+const TABS = { rooms: '場地', blackouts: '停用時段', bookings: '所有預約', notices: '公告', policy: '管理辦法', contacts: '通訊錄', users: '使用者', audit: '操作紀錄' };
 
 export function Admin() {
   const [tab, setTab] = useState<keyof typeof TABS>('rooms');
@@ -20,6 +21,9 @@ export function Admin() {
       {tab === 'rooms' && <Rooms />}
       {tab === 'blackouts' && <Blackouts />}
       {tab === 'bookings' && <Bookings />}
+      {tab === 'notices' && <Announcements />}
+      {tab === 'policy' && <PolicyEditor />}
+      {tab === 'contacts' && <Contacts />}
       {tab === 'users' && <Users />}
       {tab === 'audit' && <Audit />}
     </section>
@@ -63,6 +67,8 @@ function RoomDialog({ initial, onClose }: { initial: RoomForm; onClose(): void }
   const [room, setRoom] = useState(initial);
   const [equipment, setEquipment] = useState(initial.equipment.join('、'));
   const set = (patch: Partial<RoomForm>) => setRoom((r) => ({ ...r, ...patch }));
+  const upcoming = useLoad(async () => (initial.id
+    ? (await api.occurrences(new Date().toISOString(), upcomingRange()[1])).filter((o) => o.room_id === initial.id && o.kind === 'meeting').length : 0), []);
   return (
     <Dialog title={initial.id ? '編輯場地' : '新增場地'} onClose={onClose}>
       <form onSubmit={(e) => {
@@ -81,6 +87,9 @@ function RoomDialog({ initial, onClose }: { initial: RoomForm; onClose(): void }
           <label>排列順序<input type="number" value={room.sort_order} onChange={(e) => set({ sort_order: Number(e.target.value) })} /></label>
           <label className="check"><input type="checkbox" checked={room.requires_key} onChange={(e) => set({ requires_key: e.target.checked })} />需要鑰匙</label>
           <label className="check"><input type="checkbox" checked={room.active} onChange={(e) => set({ active: e.target.checked })} />開放預約</label>
+          {initial.active && !room.active && Boolean(upcoming.data) && (
+            <p className="problem wide">這個空間還有 {upcoming.data} 場未結束的預約。停用後這些預約仍會保留，但同仁在看板和行事曆上看不到這個空間，請先通知預約人改期。</p>
+          )}
         </div>
         <footer className="dialog-foot">
           <button type="button" onClick={onClose}>取消</button>
@@ -140,30 +149,53 @@ function Blackouts() {
 function Bookings() {
   const { api, rooms } = useApp();
   const { busy, run } = useAction();
-  const [confirming, setConfirming] = useState('');
-  const { data, error } = useLoad(async () => (await api.occurrences(...upcomingRange())).filter((o) => o.kind === 'meeting' && Date.parse(o.end_at) > Date.now()), []);
+  const today = dateOf(Date.now());
+  const [range, setRange] = useState({ from: today, to: addDays(today, 90) });
+  const [status, setStatus] = useState('active');
+  const [search, setSearch] = useState('');
+  const [page, setPage] = useState(0);
+  const [removing, setRemoving] = useState<BookingRecord | null>(null);
+  const valid = range.from <= range.to && range.to <= addDays(range.from, 730);
+  const { data, error } = useLoad(async () => (valid ? api.records(toIso(range.from, '00:00'), toIso(addDays(range.to, 1), '00:00')) : []), [range.from, range.to]);
+  const now = Date.now();
+  const stateOf = (r: BookingRecord) => (r.status === 'cancelled' ? 'cancelled' : Date.parse(r.end_at) > now ? 'active' : 'past');
+  const query = search.trim().toLowerCase();
+  const list = (data ?? []).filter((r) => (!status || stateOf(r) === status)
+    && `${r.title} ${r.organizer_name} ${r.organizer_email} ${roomName(rooms, r.room_id)}`.toLowerCase().includes(query));
+  const pages = Math.max(1, Math.ceil(list.length / 50));
+  const current = Math.min(page, pages - 1);
   return (
     <>
+      <div className="panel form four">
+        <label>開始日期<input type="date" value={range.from} onChange={(e) => e.target.value && setRange({ ...range, from: e.target.value })} /></label>
+        <label>結束日期<input type="date" value={range.to} onChange={(e) => e.target.value && setRange({ ...range, to: e.target.value })} /></label>
+        <label>狀態<select value={status} onChange={(e) => { setStatus(e.target.value); setPage(0); }}>
+          <option value="">全部</option><option value="active">尚未結束</option><option value="past">已結束</option><option value="cancelled">已取消</option>
+        </select></label>
+        <label>搜尋<input type="search" placeholder="主題、預約人或空間" value={search} onChange={(e) => { setSearch(e.target.value); setPage(0); }} /></label>
+      </div>
       {error && <p className="problem">{error}</p>}
-      {data?.length === 0 && <p className="empty">今天起沒有預約。</p>}
+      {!valid && <p className="problem">請選擇兩年以內的區間，結束日期不可早於開始日期。</p>}
+      {data && valid && <p className="result">{list.length} 筆預約</p>}
       <ul className="list">
-        {data?.map((o) => (
-          <li key={o.id}>
+        {list.slice(current * 50, (current + 1) * 50).map((r) => (
+          <li key={r.id}>
             <div className="grow">
-              <h2>{o.title}{o.is_private && <span className="tag">不公開</span>}</h2>
-              <p>{formatSlot(o.start_at, o.end_at)}　{roomName(rooms, o.room_id)}　{o.organizer_name}（{o.organizer_email}）</p>
+              <h2>{r.title}{r.is_private && <span className="tag">不公開</span>}{stateOf(r) !== 'active' && <span className="tag">{stateOf(r) === 'past' ? '已結束' : '已取消'}</span>}</h2>
+              <p>{formatSlot(r.start_at, r.end_at)}　{roomName(rooms, r.room_id)}　{r.organizer_name}（{r.organizer_email}）</p>
             </div>
-            <div className="actions">
-              {confirming === o.id ? (
-                <>
-                  <button type="button" onClick={() => setConfirming('')}>返回</button>
-                  <button type="button" className="danger" disabled={busy} onClick={() => void run(() => api.cancelOccurrence(o.id, false), '預約已取消')}>確定取消這場</button>
-                </>
-              ) : <button type="button" className="danger-text" onClick={() => setConfirming(o.id)}>取消</button>}
-            </div>
+            {stateOf(r) === 'active' && <div className="actions"><button type="button" className="danger-text" onClick={() => setRemoving(r)}>取消</button></div>}
           </li>
         ))}
       </ul>
+      {pages > 1 && <div className="pager"><button type="button" disabled={current === 0} onClick={() => setPage(current - 1)}>上一頁</button><span>{current + 1} / {pages}</span><button type="button" disabled={current >= pages - 1} onClick={() => setPage(current + 1)}>下一頁</button></div>}
+      {removing && (
+        <Confirm title="取消這場預約？" action="取消預約" busy={busy} onClose={() => setRemoving(null)}
+          onConfirm={() => void run(() => api.cancelOccurrence(removing.id, false), '預約已取消').then((ok) => ok && setRemoving(null))}>
+          <p>{removing.title}<br />{roomName(rooms, removing.room_id)}，{formatSlot(removing.start_at, removing.end_at)}<br />{removing.organizer_name}</p>
+          <p>時段會立即釋出，取消後無法復原。系統不會通知預約人，請另外告知。</p>
+        </Confirm>
+      )}
     </>
   );
 }
@@ -203,6 +235,7 @@ function Users() {
 const ACTIONS: Record<string, string> = {
   'booking.create': '建立預約', 'booking.update': '修改預約', 'booking.cancel': '取消預約', 'booking.release': '提前結束',
   'room.save': '儲存場地', 'blackout.add': '停用場地', 'blackout.remove': '恢復開放', 'user.save': '變更使用者',
+  'announcement.save': '儲存公告', 'announcement.delete': '刪除公告', 'page.save': '修改管理辦法', 'contacts.import': '匯入通訊錄',
 };
 
 function Audit() {

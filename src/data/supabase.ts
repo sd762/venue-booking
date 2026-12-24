@@ -1,6 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 import { hasCode } from './errors';
-import type { Api, AuditRow, KeyLoan, Me, MyBooking, Occurrence, Person, Room, UserRow } from './types';
+import type { Announcement, AnnouncementRow, Api, AuditRow, BookingRecord, KeyLoan, Me, MyBooking, Occurrence, Person, Room, UserRow } from './types';
 
 export function createSupabaseApi(url: string, key: string): Api {
   const client = createClient(url, key, { auth: { flowType: 'pkce' } });
@@ -35,7 +35,16 @@ export function createSupabaseApi(url: string, key: string): Api {
     rooms: () => call<Room[]>('list_rooms'),
     occurrences: (from, to) => call<Occurrence[]>('list_occurrences', { p_from: from, p_to: to }),
     myBookings: () => call<MyBooking[]>('list_my_bookings'),
-    people: () => call<Person[]>('list_people'),
+    people: () => call<Person[]>('list_contacts'),
+    records: (from, to) => call<BookingRecord[]>('list_records', { p_from: from, p_to: to }),
+    announcements: () => call<Announcement[]>('list_announcements'),
+    markRead: (ids) => call('mark_announcements_read', { p_ids: ids }),
+    policy: () => call<string>('get_page', { p_key: 'policy' }),
+    allAnnouncements: () => call<AnnouncementRow[]>('admin_list_announcements'),
+    saveAnnouncement: (item) => call('admin_save_announcement', { p_item: item }),
+    deleteAnnouncement: (id) => call('admin_delete_announcement', { p_id: id }),
+    savePolicy: (body) => call('admin_save_page', { p_key: 'policy', p_body: body }),
+    importContacts: (contacts, replace) => call('admin_import_contacts', { p_contacts: contacts, p_replace: replace }),
     createBooking: (requestId, roomId, d, slots) => call('create_booking', {
       p_request_id: requestId, p_room_id: roomId, p_title: d.title, p_description: d.description,
       p_is_private: d.is_private, p_setup_minutes: d.setup_minutes, p_slots: slots, p_attendees: d.attendees,

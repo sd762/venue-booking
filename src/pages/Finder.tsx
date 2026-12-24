@@ -1,12 +1,15 @@
 import { useRef, useState, type CSSProperties, type PointerEvent } from 'react';
 import { addDays, DAY, dateOf, formatDate, HOURS, MINUTE, minutesOf, minutesToTime, timeOf, toIso, weekdayOf, WEEKDAYS } from '../data/time';
 import type { Occurrence, Room } from '../data/types';
+import { parseRequest, type SlotRequest } from '../data/parseRequest';
 import { Agenda } from '../ui/Agenda';
+import { durationText } from '../ui/BookingFields';
 import { roomLabel, useApp, useLoad, useNow } from '../ui/context';
 import { Icon } from '../ui/icons';
 import { OccurrenceDetail } from '../ui/OccurrenceDetail';
 import { PageHead } from '../ui/PageHead';
-import { columns, defaultSlot, slotFrom, weekStart } from '../ui/slots';
+import { useFavorites, usePref } from '../ui/prefs';
+import { columns, defaultSlot, freeStarts, slotFrom, weekStart } from '../ui/slots';
 
 type View = 'month' | 'week' | 'day';
 const VIEWS: [View, string][] = [['month', '月'], ['week', '週'], ['day', '日']];
@@ -14,7 +17,7 @@ const nameOf = (o: Occurrence) => (o.kind === 'setup' ? '場佈' : o.title ?? '�
 const shortDate = (date: string) => `${Number(date.slice(5, 7))}/${Number(date.slice(8))}`;
 const shiftMonth = (date: string, by: number) => new Date(Date.UTC(Number(date.slice(0, 4)), Number(date.slice(5, 7)) - 1 + by, 1)).toISOString().slice(0, 10);
 
-interface ViewProps { rooms: Room[]; items: Occurrence[]; now: number; onOpen(item: Occurrence): void }
+interface ViewProps { rooms: Room[]; weekFirst: number; items: Occurrence[]; now: number; onOpen(item: Occurrence): void }
 
 export function Finder() {
   const { api, me, rooms } = useApp();
@@ -26,22 +29,26 @@ export function Finder() {
   const [filter, setFilter] = useState({ building: '', room: '', equipment: '' });
   const [detail, setDetail] = useState<Occurrence | null>(null);
 
-  const active = rooms.filter((r) => r.active);
+  const [favorites, setFavorites] = useFavorites();
+  const [weekFirst, setWeekFirst] = usePref('week-first', 0, (v) => v === 0 || v === 1);
+
+  // 收藏的空間排在前面
+  const active = rooms.filter((r) => r.active).sort((a, b) => Number(favorites.includes(b.id)) - Number(favorites.includes(a.id)));
   const shown = active.filter((r) => (!filter.building || r.building === filter.building)
     && (!filter.room || r.id === filter.room) && (!filter.equipment || r.equipment.includes(filter.equipment)));
   const monthFirst = `${date.slice(0, 7)}-01`;
-  const first = view === 'day' ? date : view === 'week' ? weekStart(date) : weekStart(monthFirst);
+  const first = view === 'day' ? date : view === 'week' ? weekStart(date, weekFirst) : weekStart(monthFirst, weekFirst);
   const days = view === 'day' ? 1 : view === 'week' ? 7
     : Math.ceil((Date.parse(shiftMonth(date, 1)) - Date.parse(first)) / DAY / 7) * 7;
   const { data, error } = useLoad(() => api.occurrences(toIso(first, '00:00'), toIso(addDays(first, days), '00:00')), [first, days]);
-  const agenda = useLoad(async () => (await api.occurrences(new Date().toISOString(), toIso(addDays(weekStart(today), 7), '00:00')))
-    .filter((o) => o.kind === 'meeting' && (o.mine || o.invited)), [today]);
+  const agenda = useLoad(async () => (await api.occurrences(new Date().toISOString(), toIso(addDays(weekStart(today, weekFirst), 7), '00:00')))
+    .filter((o) => o.kind === 'meeting' && (o.mine || o.invited)), [today, weekFirst]);
   const items = (data ?? []).filter((o) => shown.some((r) => r.id === o.room_id));
 
   const move = (by: number) => setDate(view === 'month' ? shiftMonth(date, by) : addDays(date, by * (view === 'week' ? 7 : 1)));
   const title = view === 'day' ? `${Number(date.slice(5, 7))} 月 ${Number(date.slice(8))} 日 星期${WEEKDAYS[weekdayOf(date)]}`
     : view === 'week' ? `${shortDate(first)} － ${shortDate(addDays(first, 6))}` : `${date.slice(0, 4)}年${Number(date.slice(5, 7))}月`;
-  const props = { rooms: shown, items, now, onOpen: setDetail };
+  const props = { weekFirst, rooms: shown, items, now, onOpen: setDetail };
 
   return (
     <section>
@@ -68,7 +75,9 @@ export function Finder() {
         </div>
       </div>
       {error && <p className="problem">{error}</p>}
-      {mode === 'slots' ? <FreeRooms rooms={shown} now={now} /> : (
+      {mode === 'slots' ? (
+        <FindSlots rooms={shown} all={active} now={now} onFilter={(q) => setFilter({ building: q.building ?? '', room: '', equipment: q.equipment ?? '' })} />
+      ) : (
         <div className="calendar">
           <header className="calendar-head">
             <div className="date-nav">
@@ -78,6 +87,7 @@ export function Finder() {
               <input type="date" aria-label="選擇日期" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} />
             </div>
             <h3>{title}</h3>
+            {view !== 'day' && <select className="week-first" aria-label="每週第一天" value={weekFirst} onChange={(e) => setWeekFirst(Number(e.target.value))}><option value={0}>週日開始</option><option value={1}>週一開始</option></select>}
             <div className="segment">
               {VIEWS.map(([key, text]) => <button key={key} type="button" aria-pressed={view === key} onClick={() => setView(key)}>{text}</button>)}
             </div>
@@ -90,7 +100,7 @@ export function Finder() {
             ))}
           </div>
           {shown.length === 0 ? <p className="empty">沒有符合條件的空間。</p>
-            : view === 'day' ? <DayView {...props} date={date} />
+            : view === 'day' ? <DayView {...props} date={date} favorites={favorites} onFavorite={(id) => setFavorites(favorites.includes(id) ? favorites.filter((f) => f !== id) : [...favorites, id])} />
               : view === 'week' ? <WeekView {...props} first={first} today={today} onDay={(d) => { setDate(d); setView('day'); }} />
                 : <MonthView {...props} first={first} days={days} month={date.slice(0, 7)} today={today} onDay={(d) => { setDate(d); setView('day'); }} />}
         </div>
@@ -123,7 +133,7 @@ function useHours(items: Occurrence[], from: string, days: number) {
   return { open, close, bar };
 }
 
-function DayView({ rooms, items, now, date, onOpen }: ViewProps & { date: string }) {
+function DayView({ rooms, items, now, date, onOpen, favorites, onFavorite }: ViewProps & { date: string; favorites: string[]; onFavorite(id: string): void }) {
   const { open, close, bar } = useHours(items, date, 1);
   const hours = Array.from({ length: close - open + 1 }, (_, i) => open + i);
   return (
@@ -132,7 +142,7 @@ function DayView({ rooms, items, now, date, onOpen }: ViewProps & { date: string
       <div className="scroll-x">
         <div className="day" style={{ '--halves': (close - open) * 2, minWidth: 190 + (close - open) * 62 } as CSSProperties}>
           <div className="day-axis"><span>會議室</span><div>{hours.map((h, i) => <span key={h} style={{ left: `${(i / (close - open)) * 100}%` }}>{String(h).padStart(2, '0')}</span>)}</div></div>
-          {rooms.map((room) => <DayRow key={room.id} room={room} date={date} now={now} open={open} close={close} onOpen={onOpen} items={items.filter((o) => o.room_id === room.id)} />)}
+          {rooms.map((room) => <DayRow key={room.id} room={room} favorite={favorites.includes(room.id)} onFavorite={() => onFavorite(room.id)} date={date} now={now} open={open} close={close} onOpen={onOpen} items={items.filter((o) => o.room_id === room.id)} />)}
         </div>
       </div>
       <p className="calendar-tip">在空白時段點一下，或用滑鼠橫向拖曳，就能選擇預約時間。</p>
@@ -140,8 +150,8 @@ function DayView({ rooms, items, now, date, onOpen }: ViewProps & { date: string
   );
 }
 
-function DayRow({ room, date, items, now, open, close, onOpen }: {
-  room: Room; date: string; items: Occurrence[]; now: number; open: number; close: number; onOpen(item: Occurrence): void;
+function DayRow({ room, favorite, onFavorite, date, items, now, open, close, onOpen }: {
+  room: Room; favorite: boolean; onFavorite(): void; date: string; items: Occurrence[]; now: number; open: number; close: number; onOpen(item: Occurrence): void;
 }) {
   const { book } = useApp();
   const [range, setRange] = useState<[number, number] | null>(null);
@@ -164,7 +174,8 @@ function DayRow({ room, date, items, now, open, close, onOpen }: {
   return (
     <div className="day-row" style={{ '--room': room.color } as CSSProperties}>
       <div className="day-room">
-        <strong>{roomLabel(room)}</strong><span>{room.floor} · {room.capacity} 人 · {meetings ? `${meetings} 場` : '整天空檔'}</span>
+        <strong>{roomLabel(room)}<button type="button" className={`star${favorite ? ' on' : ''}`} aria-pressed={favorite} aria-label={`收藏 ${roomLabel(room)}`} title={favorite ? '取消收藏' : '收藏，排到最前面'} onClick={onFavorite}><Icon name="star" size={14} /></button></strong>
+        <span>{room.floor} · {room.capacity} 人 · {meetings ? `${meetings} 場` : '整天空檔'}</span>
         <button type="button" className="link" onClick={() => book({ roomId: room.id, ...(date === dateOf(now) ? defaultSlot(now, items) : defaultSlot(Date.parse(toIso(date, '09:00')), items)) })}>預約</button>
       </div>
       <div className="day-track"
@@ -248,14 +259,14 @@ function WeekView({ rooms, items, now, first, today, onOpen, onDay }: ViewProps 
   );
 }
 
-function MonthView({ rooms, items, first, days, month, today, onOpen, onDay }: ViewProps & {
+function MonthView({ rooms, items, weekFirst, first, days, month, today, onOpen, onDay }: ViewProps & {
   first: string; days: number; month: string; today: string; onDay(date: string): void;
 }) {
   const visible = items.filter((o) => o.kind !== 'setup');
   return (
     <div className="scroll-x">
       <div className="month">
-        {WEEKDAYS.map((w) => <span key={w} className="month-week">週{w}</span>)}
+        {WEEKDAYS.map((_, i) => <span key={i} className="month-week">週{WEEKDAYS[(i + weekFirst) % 7]}</span>)}
         {Array.from({ length: days }, (_, i) => addDays(first, i)).map((d) => {
           const from = Date.parse(toIso(d, '00:00'));
           const list = visible.filter((o) => Date.parse(o.start_at) < from + DAY && Date.parse(o.end_at) > from);
@@ -276,38 +287,69 @@ function MonthView({ rooms, items, first, days, month, today, onOpen, onDay }: V
   );
 }
 
-function FreeRooms({ rooms, now }: { rooms: Room[]; now: number }) {
+const LENGTHS = [[30, '30 分鐘'], [60, '1 小時'], [90, '1.5 小時'], [120, '2 小時'], [180, '3 小時'], [240, '4 小時']] as const;
+
+/** 列出每個空間在當天能用的開始時間，點選就預約 */
+function FindSlots({ rooms, all, now, onFilter }: { rooms: Room[]; all: Room[]; now: number; onFilter(request: SlotRequest): void }) {
   const { api, book } = useApp();
-  const [form, setForm] = useState(() => ({ ...defaultSlot(now, []), people: 1 }));
+  const [form, setForm] = useState({ date: dateOf(now), start: '', minutes: 60, people: 0 });
+  const [text, setText] = useState('');
+  const [reply, setReply] = useState('');
   const set = (patch: Partial<typeof form>) => setForm((f) => ({ ...f, ...patch }));
-  const valid = Boolean(form.date && form.start && form.end && minutesOf(form.end) > minutesOf(form.start));
-  const { data, error } = useLoad(
-    async () => (valid ? api.occurrences(toIso(form.date, form.start), toIso(form.date, form.end)) : []),
-    [form.date, form.start, form.end],
-  );
-  const free = rooms.filter((r) => r.capacity >= form.people && !data?.some((o) => o.room_id === r.id));
+  const { data, error } = useLoad(() => api.occurrences(toIso(form.date, '00:00'), toIso(addDays(form.date, 1), '00:00')), [form.date]);
+  const lengthText = (m: number) => LENGTHS.find(([v]) => v === m)?.[1] ?? durationText('00:00', minutesToTime(m));
+
+  function understand() {
+    const r = parseRequest(text, now, all);
+    if (!Object.keys(r).length) { setReply('看不懂這段需求，試試「明天下午2點 8人 1.5小時」。'); return; }
+    const next = { date: r.date ?? form.date, start: r.start ?? '', minutes: r.minutes ?? form.minutes, people: r.people ?? 0 };
+    setForm(next);
+    onFilter(r);
+    setReply(`已套用：${[formatDate(next.date), next.start && `${next.start} 開始`, lengthText(next.minutes), next.people && `${next.people} 人`, r.building, r.equipment].filter(Boolean).join('、')}`);
+  }
+
+  const start = form.start ? minutesOf(form.start) : -1;
+  const fits = rooms.filter((r) => r.capacity >= form.people);
+  const rows = fits.map((room) => {
+    const items = (data ?? []).filter((o) => o.room_id === room.id);
+    if (!form.start) return { room, starts: freeStarts(form.date, items, form.minutes, now) };
+    const from = Date.parse(toIso(form.date, form.start));
+    const to = from + form.minutes * MINUTE;
+    const free = to > now && start + form.minutes < 1440 && !items.some((o) => Date.parse(o.start_at) < to && Date.parse(o.end_at) > from);
+    return { room, starts: free ? [form.start] : [] };
+  });
   return (
     <>
+      <form className="panel say" onSubmit={(e) => { e.preventDefault(); understand(); }}>
+        <label htmlFor="say">直接說需求</label>
+        <div><input id="say" value={text} placeholder="試試：明天下午2點 8人 1.5小時" onChange={(e) => setText(e.target.value)} />
+          <button type="submit" className="primary" disabled={!text.trim()}>解析並搜尋</button></div>
+        {reply && <p className="hint" role="status">{reply}</p>}
+      </form>
       <div className="panel form four">
-        <label>日期<input type="date" value={form.date} onChange={(e) => set({ date: e.target.value })} /></label>
-        <label>開始時間<input type="time" value={form.start} onChange={(e) => set({ start: e.target.value })} /></label>
-        <label>結束時間<input type="time" value={form.end} onChange={(e) => set({ end: e.target.value })} /></label>
-        <label>人數<input type="number" min={1} value={form.people} onChange={(e) => set({ people: Number(e.target.value) })} /></label>
+        <label>日期<input type="date" value={form.date} onChange={(e) => e.target.value && set({ date: e.target.value })} /></label>
+        <label>開始時間（可不填）<input type="time" value={form.start} onChange={(e) => set({ start: e.target.value })} /></label>
+        <label>時長<select value={form.minutes} onChange={(e) => set({ minutes: Number(e.target.value) })}>
+          {LENGTHS.every(([v]) => v !== form.minutes) && <option value={form.minutes}>{lengthText(form.minutes)}</option>}
+          {LENGTHS.map(([v, name]) => <option key={v} value={v}>{name}</option>)}
+        </select></label>
+        <label>人數<select value={form.people} onChange={(e) => set({ people: Number(e.target.value) })}>
+          <option value={0}>不限</option>{[...new Set([2, 4, 6, 8, 10, 20, 30, 60, form.people])].filter(Boolean).sort((a, b) => a - b).map((n) => <option key={n} value={n}>{n} 人以上</option>)}
+        </select></label>
       </div>
       {error && <p className="problem">{error}</p>}
-      {!valid ? <p className="problem">結束時間必須晚於開始時間。</p> : data && (
-        <>
-          <p className="result">{free.length ? `這段時間有 ${free.length} 個空間可以預約` : '這段時間沒有符合條件的空間，請換個時間或人數。'}</p>
-          <div className="room-cards">
-            {free.map((r) => (
-              <article key={r.id} className="room-card" style={{ '--room': r.color } as CSSProperties}>
-                <header><div><h2>{roomLabel(r)}</h2><p>{r.floor} · 可容納 {r.capacity} 人</p></div><span className="status free">有空檔</span></header>
-                <p className="equipment">{r.equipment.join('、')}</p>
-                <footer><p /><button type="button" className="primary" onClick={() => book({ roomId: r.id, date: form.date, start: form.start, end: form.end })}>預約此空間</button></footer>
-              </article>
-            ))}
-          </div>
-        </>
+      {data && fits.length === 0 && <p className="empty">沒有符合條件的空間，請減少人數或放寬篩選。</p>}
+      {data && fits.length > 0 && (
+        <div className="calendar slot-rooms">
+          {rows.map(({ room, starts }) => (
+            <div key={room.id} style={{ '--room': room.color } as CSSProperties}>
+              <i className="bar" /><div><strong>{roomLabel(room)}</strong><span>{room.floor} · {room.capacity} 人 · {room.equipment.join('、')}</span></div>
+              <div>{starts.map((t) => (
+                <button key={t} type="button" className="pill" aria-label={`預約 ${roomLabel(room)} ${t}`} onClick={() => book({ roomId: room.id, date: form.date, start: t, end: minutesToTime(minutesOf(t) + form.minutes) })}>{t}</button>
+              ))}{starts.length === 0 && <span className="hint">{form.start ? '這個時間不能預約' : `沒有連續 ${lengthText(form.minutes)}的空檔`}</span>}</div>
+            </div>
+          ))}
+        </div>
       )}
     </>
   );

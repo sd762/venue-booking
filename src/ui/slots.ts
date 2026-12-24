@@ -1,4 +1,4 @@
-import { addDays, dateOf, DAY, MINUTE, minutesOf, minutesToTime, timeOf, toIso } from '../data/time';
+import { addDays, dateOf, DAY, HOURS, MINUTE, minutesOf, minutesToTime, timeOf, toIso, weekdayOf } from '../data/time';
 import type { Occurrence } from '../data/types';
 
 const LAST = 23 * 60 + 59;
@@ -14,6 +14,17 @@ export function slotFrom(date: string, startMinutes: number, items: Occurrence[]
   };
 }
 
+/** 某一天 08:00–18:00 之間，可以連續使用指定長度的開始時間，每半小時一個 */
+export function freeStarts(date: string, items: Occurrence[], length: number, now: number): string[] {
+  const out: string[] = [];
+  for (let at = HOURS.open * 60; at + length <= HOURS.close * 60; at += 30) {
+    const start = Date.parse(toIso(date, minutesToTime(at)));
+    if (start < now) continue;
+    if (!items.some((o) => Date.parse(o.start_at) < start + length * MINUTE && Date.parse(o.end_at) > start)) out.push(minutesToTime(at));
+  }
+  return out;
+}
+
 /** 現在起第一個可用的半小時整點 */
 export function defaultSlot(now: number, items: Occurrence[]) {
   let at = Math.ceil(now / (30 * MINUTE)) * 30 * MINUTE;
@@ -25,7 +36,7 @@ export function defaultSlot(now: number, items: Occurrence[]) {
   return slotFrom(dateOf(at), minutesOf(timeOf(at)), items);
 }
 
-export const weekStart = (date: string) => addDays(date, -new Date(`${date}T00:00:00Z`).getUTCDay());
+export const weekStart = (date: string, first = 0) => addDays(date, -((weekdayOf(date) - first + 7) % 7));
 
 /** 同一天時間重疊的場次並排：算出每一場在第幾欄、共幾欄 */
 export function columns(items: Occurrence[]): Map<string, { index: number; total: number }> {

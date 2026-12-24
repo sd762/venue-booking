@@ -1,0 +1,63 @@
+import { useState } from 'react';
+import { useApp } from '../ui/context';
+import { Icon } from '../ui/icons';
+import { PageHead } from '../ui/PageHead';
+
+const SECTIONS: { title: string; items: [string, string][] }[] = [
+  { title: '建立預約', items: [
+    ['從看板或樓層地圖預約', '在「今日看板」按「預約此空間」，或在「樓層地圖」點選空間，系統會帶入最近的空檔。'],
+    ['在行事曆上選時間', '到「找會議室」，用滑鼠在空白時段橫向拖曳，或點一下，就會開啟預約視窗。'],
+    ['找空檔', '在「找會議室」切換到「找空檔」，選日期、時長和人數，點選任何一個開始時間就能預約。也可以輸入「明天下午2點 8人 1.5小時」，讓系統填好條件。'],
+    ['重複預約與場佈', '預約時可以設定每日、每週或每月重複，最多 180 場，被占用的日期會標示出來。需要提早布置時，選「會議前場佈」，會把會議開始前的時間一起保留。'],
+    ['Excel 批次匯入', '在「建立預約」按「批次匯入」，下載範本填好後上傳。系統會先列出每一筆能不能預約，您勾選確認後才建立。'],
+  ] },
+  { title: '邀請與會人員', items: [
+    ['加入受邀者', '輸入姓名搜尋、按「通訊錄」勾選，或直接貼上信箱，可以一次貼多個。'],
+    ['寄出邀請', '預約完成後按「寄出 Google 邀請」，會開啟填好內容的 Google 日曆。按「儲存」再選「傳送」，Google 就會寄出邀請信。'],
+    ['受邀的會議在哪裡看', '受邀者登入後，在「我的預約」的「我受邀的」看得到。'],
+  ] },
+  { title: '修改與取消', items: [
+    ['修改', '在「我的預約」按「編輯」。重複預約的空間和時間只改那一場，主題和受邀者會套用到整個系列。'],
+    ['取消', '可以只取消一場、這場及之後，或整個系列。時段會立即開放給其他人。'],
+    ['提早結束', '會議提早結束時按「釋放會議室」，剩下的時間別人就能使用。'],
+    ['改時間後要通知與會者', '已寄出的 Google 邀請不會自動更新，請到 Google 日曆修改或刪除原本的活動。'],
+  ] },
+  { title: '鑰匙', items: [
+    ['登記拿走與歸還', '到「鑰匙登記」，拿走時按「我拿走了」，歸還時按「我已歸還」。'],
+    ['鑰匙登記在別人名下', '確認鑰匙已經在您手上，再按「鑰匙轉到我這裡」。前一位的紀錄會記為轉交。'],
+  ] },
+  { title: '常見問題', items: [
+    ['為什麼有些預約只顯示「已預約」', '預約人勾選了「不公開主題」。只有預約人、受邀者和管理員看得到內容。'],
+    ['預約送出時顯示時段被訂走', '有人比您早一步完成預約。請換一個時段或空間。'],
+    ['可以預約晚上或週末嗎', '可以。畫面預設顯示 08:00–18:00，按「顯示整天」就能選其他時間。'],
+    ['搜尋不到同仁', '對方還沒登入過，也不在通訊錄裡。您可以直接輸入信箱，或請管理員匯入通訊錄。'],
+  ] },
+];
+const SHORTCUTS: [string, string][] = [['G 再按 H', '今日看板'], ['G 再按 O', '找會議室'], ['G 再按 B', '建立預約'], ['G 再按 M', '我的預約'], ['G 再按 W', '空間分析'], ['T', '切換風格'], ['?', '開啟說明書']];
+
+export function Guide({ onTour }: { onTour(): void }) {
+  const { me } = useApp();
+  const [search, setSearch] = useState('');
+  const query = search.trim().toLowerCase();
+  const sections = [...SECTIONS, ...(me.role === 'admin' ? [{ title: '管理員', items: [
+    ['管理中心可以做什麼', '編輯空間、停用時段、查詢與取消所有預約、發布公告、編輯管理辦法、匯入通訊錄，以及設定使用者權限。'],
+    ['匯入通訊錄', '在 Google 通訊錄選「匯出」，格式選「Google CSV」，再到管理中心的「通訊錄」上傳。'],
+  ] as [string, string][] }] : [])]
+    .map((s) => ({ ...s, items: s.items.filter(([q, a]) => !query || `${q}${a}`.toLowerCase().includes(query)) }))
+    .filter((s) => s.items.length);
+  return (
+    <section className="guide">
+      <PageHead eyebrow="USER GUIDE" title="使用說明書" note="從找空間、預約到邀請同仁，都在這裡。">
+        <button type="button" className="primary" onClick={onTour}><Icon name="help" />開始互動導覽</button>
+      </PageHead>
+      <input type="search" aria-label="搜尋說明" placeholder="搜尋說明" value={search} onChange={(e) => setSearch(e.target.value)} />
+      {sections.length === 0 && <p className="empty">找不到符合的說明，試試其他關鍵字。</p>}
+      {sections.map((s) => (
+        <section key={s.title} className="panel"><h2>{s.title}</h2>
+          {s.items.map(([q, a]) => <details key={`${q}${Boolean(query)}`} open={Boolean(query)}><summary>{q}<Icon name="down" /></summary><p>{a}</p></details>)}
+        </section>
+      ))}
+      {!query && <section className="panel"><h2>鍵盤快捷鍵</h2><dl className="keys-list">{SHORTCUTS.map(([k, text]) => <div key={k}><dt><kbd>{k}</kbd></dt><dd>{text}</dd></div>)}</dl></section>}
+    </section>
+  );
+}

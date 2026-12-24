@@ -1,5 +1,6 @@
 import { useId, useState } from 'react';
 import { MAX_ATTENDEES, parseEmails } from '../data/attendees';
+import { ContactPicker } from './ContactPicker';
 import { useApp } from './context';
 
 /** 邀請與會人員：輸入姓名挑選同仁，或直接輸入、貼上信箱 */
@@ -8,13 +9,14 @@ export function AttendeeField({ value, onChange }: { value: string[]; onChange(e
   const [text, setText] = useState('');
   const [problem, setProblem] = useState('');
   const [active, setActive] = useState(0);
+  const [picking, setPicking] = useState(false);
   const id = useId();
   const query = text.trim().toLowerCase();
   const matches = query
     ? people.filter((p) => p.email !== me.email && !value.includes(p.email)
       && `${p.full_name} ${p.email}`.toLowerCase().includes(query)).slice(0, 6)
     : [];
-  const nameOf = (email: string) => people.find((p) => p.email === email)?.full_name ?? email;
+  const nameOf = (email: string) => people.find((p) => p.email === email)?.full_name || email;
 
   function add(emails: string[], rest = '') {
     const next = [...new Set([...value, ...emails.filter((e) => e !== me.email)])];
@@ -32,7 +34,7 @@ export function AttendeeField({ value, onChange }: { value: string[]; onChange(e
 
   return (
     <div className="wide field">
-      <label htmlFor={id}>邀請與會人員（選填）</label>
+      <div className="field-head"><label htmlFor={id}>邀請與會人員（選填）</label><button type="button" className="link" onClick={() => setPicking(true)}>從通訊錄選擇</button></div>
       <div className="picker">
         {value.map((email) => (
           <span key={email} className="person" title={email}>{nameOf(email)}
@@ -68,6 +70,7 @@ export function AttendeeField({ value, onChange }: { value: string[]; onChange(e
           </ul>
         )}
       </div>
+      {picking && <ContactPicker value={value} onDone={onChange} onClose={() => setPicking(false)} />}
       {problem && <p className="problem" role="alert">{problem}</p>}
     </div>
   );

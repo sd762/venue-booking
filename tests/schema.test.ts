@@ -193,6 +193,56 @@ describe('受邀者', () => {
   });
 });
 
+describe('公告、管理辦法與通訊錄', () => {
+  const item = (patch: object) => JSON.stringify({
+    title: '停電通知', body: '內容', image_urls: [], priority: 'normal', must_read: false, active: true, start_at: at(-1), end_at: null, ...patch,
+  });
+  it('只顯示期間內啟用的公告，已讀狀態各自獨立', async () => {
+    await expect(as(AMY, 'select admin_save_announcement($1)', [item({})])).rejects.toThrow('ADMIN_ONLY');
+    await expect(as(ADMIN, 'select admin_save_announcement($1)', [item({ image_urls: ['javascript:1'] })])).rejects.toThrow('BAD_IMAGE_URL');
+    for (const patch of [{}, { title: '緊急', priority: 'urgent' }, { active: false }, { start_at: at(2) }, { start_at: at(-3), end_at: at(-2) }]) {
+      await as(ADMIN, 'select admin_save_announcement($1)', [item(patch)]);
+    }
+    const list = await as(AMY, 'select * from list_announcements()');
+    expect(list.map((a) => a.title)).toEqual(['緊急', '停電通知']);
+    await as(AMY, 'select mark_announcements_read($1)', [[list[0].id]]);
+    expect((await as(AMY, 'select * from list_announcements()')).map((a) => a.is_read)).toEqual([true, false]);
+    expect((await as(BEN, 'select * from list_announcements()')).map((a) => a.is_read)).toEqual([false, false]);
+    await as(ADMIN, 'select admin_delete_announcement($1)', [list[0].id]);
+    expect(await as(ADMIN, 'select * from admin_list_announcements()')).toHaveLength(4);
+  });
+  it('管理辦法只有管理員能改', async () => {
+    await expect(as(AMY, `select admin_save_page('policy','x')`)).rejects.toThrow('ADMIN_ONLY');
+    await as(ADMIN, `select admin_save_page('policy','第一條')`);
+    expect((await as(AMY, `select get_page('policy') b`))[0].b).toBe('第一條');
+  });
+  it('通訊錄與帳號合併，停用的帳號不列出', async () => {
+    const rows = JSON.stringify([
+      { email: 'Ben@hok1.com.tw', full_name: '別名', labels: ['社工'] }, { email: 'new@hok1.com.tw', full_name: '新同仁', labels: [] }, { email: '壞的', full_name: 'x' },
+    ]);
+    await expect(as(AMY, 'select admin_import_contacts($1,false)', [rows])).rejects.toThrow('ADMIN_ONLY');
+    expect((await as(ADMIN, 'select admin_import_contacts($1,false) n', [rows]))[0].n).toBe(2);
+    const list = await as(AMY, 'select * from list_contacts()');
+    expect(list).toHaveLength(4);
+    expect(list.find((p) => p.email === 'ben@hok1.com.tw')!.labels).toEqual(['社工']);
+    await as(ADMIN, 'select admin_save_user($1,$2,$3)', [BEN, 'user', false]);
+    expect((await as(AMY, 'select * from list_contacts()')).some((p) => p.email === 'ben@hok1.com.tw')).toBe(false);
+  });
+});
+
+describe('使用紀錄', () => {
+  it('包含已取消的會議，不公開的內容只給有權限的人', async () => {
+    await book(AMY, 1, 2, { priv: true, setup: 30 });
+    await book(AMY, 5, 6);
+    const [, , last] = await occurrences(AMY);
+    await as(AMY, 'select cancel_occurrence($1,false)', [last.id]);
+    const sql = 'select * from list_records($1,$2)';
+    const rows = await as(BEN, sql, [at(-1), at(9)]);
+    expect(rows.map((r) => [r.status, r.title, r.domain])).toEqual([['confirmed', null, 'hok6.com.tw'], ['cancelled', '週會', 'hok6.com.tw']]);
+    expect((await as(ADMIN, sql, [at(-1), at(9)]))[0].organizer_email).toBe('amy@hok6.com.tw');
+  });
+});
+
 describe('鑰匙', () => {
   it('記錄借用人；下一位登記時前一位記為轉交', async () => {
     await as(AMY, 'select borrow_key($1,$2)', [room, '']);

@@ -1,13 +1,16 @@
 import { cleanAttendees } from './attendees';
 import { dateOf, formatSlot, MINUTE, toIso } from './time';
-import type { Api, AuditRow, BookingDetails, KeyLoan, Me, MyBooking, Occurrence, Room, Slot, UserRow } from './types';
+import type { AnnouncementRow, Api, AuditRow, BookingDetails, KeyLoan, Me, MyBooking, Occurrence, Person, Room, Slot, UserRow } from './types';
 
-const STORAGE_KEY = 'venue-booking-demo-v2';
+const STORAGE_KEY = 'venue-booking-demo-v3';
 const ME: Me = { id: 'me', email: 'demo@example.com', full_name: '試用者', role: 'admin' };
 
 interface Entry extends Occurrence { status: 'confirmed' | 'cancelled'; request_id?: string }
-interface State { rooms: Room[]; entries: Entry[]; keys: KeyLoan[]; users: UserRow[]; audit: AuditRow[] }
+interface State {
+  announcements: AnnouncementRow[]; reads: string[]; policy: string; contacts: Person[];
+  rooms: Room[]; entries: Entry[]; keys: KeyLoan[]; users: UserRow[]; audit: AuditRow[] }
 
+const PRIORITIES = ['urgent', 'warning', 'normal'];
 const ROOMS: [string, string, string, number, string[], string][] = [
   ['本館', '會議室一', '2F', 8, ['電視', '視訊設備', '白板'], '#3678f6'],
   ['本館', '訪客餐廳', '1F', 20, ['投影機', '活動桌椅'], '#19a47a'],
@@ -39,7 +42,13 @@ function seed(): State {
       sample(3, '13:30', '16:00', '範例：教育訓練', '範例同仁乙'),
       { ...sample(9, '14:00', '17:00', '範例：活動彩排', '範例同仁甲'), invited: true, attendees: [ME.email] },
     ],
-    keys: [], audit: [],
+    keys: [], audit: [], reads: [],
+    announcements: [{
+      id: 'notice-1', title: '範例公告：歡迎試用新系統', body: '這是試用模式的範例公告，管理員可在管理中心修改。',
+      image_urls: [], priority: 'normal', must_read: false, active: true, start_at: toIso(today, '00:00'), end_at: null,
+    }],
+    policy: '# 範例：會議室使用規則\n1. 使用完畢請恢復場地原狀。\n2. 鑰匙用完請立即歸還並登記。',
+    contacts: [{ email: 'contact@example.com', full_name: '範例聯絡人', labels: ['範例群組'] }],
     users: [{ ...ME, active: true }, { id: 'u2', email: 'sample@example.com', full_name: '範例同仁甲', role: 'user', active: true }],
   };
 }
@@ -119,7 +128,43 @@ export function createDemoApi(storage: Pick<Storage, 'getItem' | 'setItem'> | nu
         attendees: e.attendees,
       };
     }).sort((a, b) => Date.parse(b.start_at) - Date.parse(a.start_at)),
-    people: async () => state.users.filter((u) => u.active).map(({ email, full_name }) => ({ email, full_name })),
+    people: async () => [
+      ...state.users.filter((u) => u.active).map(({ email, full_name }) => ({
+        email, full_name, labels: state.contacts.find((c) => c.email === email)?.labels ?? [],
+      })),
+      ...state.contacts.filter((c) => !state.users.some((u) => u.email === c.email)),
+    ],
+    records: async (from, to) => state.entries
+      .filter((e) => e.kind === 'meeting' && Date.parse(e.start_at) >= Date.parse(from) && Date.parse(e.start_at) < Date.parse(to))
+      .sort((a, b) => Date.parse(a.start_at) - Date.parse(b.start_at))
+      .map(({ id, room_id, start_at, end_at, status, title, organizer_name, organizer_email, is_private }) => ({
+        id, room_id, start_at, end_at, status, title, organizer_name, organizer_email, is_private, domain: organizer_email?.split('@')[1] ?? '',
+      })),
+    announcements: async () => state.announcements
+      .filter((a) => a.active && Date.parse(a.start_at) <= Date.now() && (!a.end_at || Date.parse(a.end_at) > Date.now()))
+      .sort((a, b) => PRIORITIES.indexOf(a.priority) - PRIORITIES.indexOf(b.priority) || Date.parse(b.start_at) - Date.parse(a.start_at))
+      .map((a) => ({ ...a, is_read: state.reads.includes(a.id) })),
+    markRead: (ids) => commit((draft) => { draft.reads = [...new Set([...draft.reads, ...ids])]; }),
+    policy: async () => state.policy,
+    allAnnouncements: async () => state.announcements,
+    saveAnnouncement: (item) => commit((draft) => {
+      if (item.end_at && Date.parse(item.end_at) <= Date.parse(item.start_at)) fail('announcements_valid_period');
+      if (item.image_urls.some((url) => !url.startsWith('https://'))) fail('BAD_IMAGE_URL');
+      const saved = { ...item, id: item.id ?? crypto.randomUUID() };
+      draft.announcements = [saved, ...draft.announcements.filter((a) => a.id !== saved.id)];
+      log(draft, 'announcement.save', item.title);
+    }),
+    deleteAnnouncement: (id) => commit((draft) => {
+      const item = draft.announcements.find((a) => a.id === id) ?? fail('NOT_FOUND');
+      draft.announcements = draft.announcements.filter((a) => a.id !== id);
+      log(draft, 'announcement.delete', item.title);
+    }),
+    savePolicy: (body) => commit((draft) => { draft.policy = body; log(draft, 'page.save', '管理辦法'); }),
+    importContacts: (contacts, replace) => commit((draft) => {
+      const kept = replace ? [] : draft.contacts.filter((c) => !contacts.some((n) => n.email === c.email));
+      draft.contacts = [...kept, ...contacts];
+      log(draft, 'contacts.import', `${contacts.length} 筆`);
+    }),
     createBooking: (requestId, roomId, details, slots) => commit((draft) => {
       if (draft.entries.some((e) => e.request_id === requestId)) return;
       const bookingId = crypto.randomUUID();

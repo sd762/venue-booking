@@ -29,7 +29,19 @@ export interface KeyLoan {
   returned_at: string | null; returned_how: 'returned' | 'handover' | null; note: string; mine: boolean;
 }
 
-export interface Person { email: string; full_name: string }
+export interface Person { email: string; full_name: string; labels: string[] }
+export type Priority = 'normal' | 'warning' | 'urgent';
+export interface AnnouncementRow {
+  id: string; title: string; body: string; image_urls: string[]; priority: Priority;
+  must_read: boolean; active: boolean; start_at: string; end_at: string | null;
+}
+export interface Announcement extends Omit<AnnouncementRow, 'active'> { is_read: boolean }
+/** 會議紀錄，包含已取消；null 代表不公開 */
+export interface BookingRecord {
+  id: string; room_id: string; start_at: string; end_at: string; status: 'confirmed' | 'cancelled';
+  title: string | null; organizer_name: string | null; organizer_email: string | null;
+  domain: string; is_private: boolean;
+}
 export interface UserRow { id: string; email: string; full_name: string; role: 'user' | 'admin'; active: boolean }
 export interface AuditRow { id: number; actor: string; action: string; summary: string; created_at: string }
 
@@ -47,6 +59,11 @@ export interface Api {
   myBookings(): Promise<MyBooking[]>;
   /** 邀請時可以挑選的同仁 */
   people(): Promise<Person[]>;
+  /** 起始時間落在區間內的會議，包含已取消 */
+  records(from: string, to: string): Promise<BookingRecord[]>;
+  announcements(): Promise<Announcement[]>;
+  markRead(ids: string[]): Promise<void>;
+  policy(): Promise<string>;
   createBooking(requestId: string, roomId: string, details: BookingDetails, slots: Slot[]): Promise<void>;
   updateOccurrence(id: string, roomId: string, slot: Slot, details: BookingDetails): Promise<void>;
   cancelOccurrence(id: string, following: boolean): Promise<void>;
@@ -59,5 +76,10 @@ export interface Api {
   removeBlackout(id: string): Promise<void>;
   users(): Promise<UserRow[]>;
   saveUser(id: string, role: 'user' | 'admin', active: boolean): Promise<void>;
+  allAnnouncements(): Promise<AnnouncementRow[]>;
+  saveAnnouncement(item: Omit<AnnouncementRow, 'id'> & { id?: string }): Promise<void>;
+  deleteAnnouncement(id: string): Promise<void>;
+  savePolicy(body: string): Promise<void>;
+  importContacts(contacts: Person[], replace: boolean): Promise<void>;
   audit(): Promise<AuditRow[]>;
 }
