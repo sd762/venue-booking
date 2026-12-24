@@ -427,7 +427,7 @@ figcaption p { font-size: 13px; color: var(--soft); }
 .columns { position: relative; display: flex; align-items: stretch; gap: 2px; height: 210px; padding-top: 20px; border-top: 1px solid var(--rule); }
 .columns-top { position: absolute; top: 2px; left: 0; font-size: 11px; color: var(--soft); }
 .columns i { width: 100%; max-width: 24px; border-radius: 4px 4px 0 0; background: var(--mark); }
-.columns > div { flex: 1; min-width: 0; display: grid; grid-template-rows: minmax(0, 1fr) 24px; align-items: end; justify-items: center; }
+.columns > div { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) 24px; align-items: end; justify-items: center; }
 .columns > div:hover i { filter: brightness(1.2); }
 .columns small { width: 100%; height: 24px; border-top: 1px solid var(--rule-strong); display: flex; justify-content: center; align-items: end; white-space: nowrap; font-size: 11px; color: var(--soft); font-variant-numeric: tabular-nums; }
 .columns > div:nth-child(2):hover::after { left: 0; transform: none; }
@@ -438,7 +438,7 @@ figcaption p { font-size: 13px; color: var(--soft); }
 .bars li > div { height: 14px; }
 .bars i { display: block; height: 100%; min-width: 0; border-radius: 0 4px 4px 0; background: var(--mark); }
 .bars b { text-align: right; font-variant-numeric: tabular-nums; }
-.heat { min-width: 420px; table-layout: fixed; font-size: 12px; border-collapse: separate; border-spacing: 2px; }
+.heat { min-width: 340px; table-layout: fixed; font-size: 12px; border-collapse: separate; border-spacing: 2px; }
 .heat :is(th, td) { padding: 0; border: 0; background: none; text-align: center; vertical-align: middle; }
 .heat tr > :first-child { width: 40px; text-align: left; }
 .heat span { display: grid; place-items: center; height: 28px; border-radius: 4px; background: color-mix(in srgb, var(--mark) var(--level), var(--paper-2)); }
