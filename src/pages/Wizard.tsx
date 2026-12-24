@@ -40,7 +40,7 @@ export function Wizard() {
   return (
     <section>
       <a className="back" href="#/find"><Icon name="left" size={16} />返回找會議室</a>
-      <PageHead eyebrow="預約精靈" title="建立空間預約">
+      <PageHead title="建立空間預約">
         <button type="button" onClick={() => setImporting(true)}><Icon name="upload" />批次匯入（Excel）</button>
       </PageHead>
       {importing && <ImportDialog onClose={() => setImporting(false)} />}

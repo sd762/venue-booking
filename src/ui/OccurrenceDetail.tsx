@@ -11,7 +11,7 @@ export function OccurrenceDetail({ item, onClose }: { item: Occurrence; onClose(
   const sameDay = dateOf(item.start_at) === dateOf(item.end_at);
   const editable = item.mine && Date.parse(item.end_at) > now;
   return (
-    <Dialog kicker={item.kind === 'blackout' ? '場地停用' : item.kind === 'setup' ? '場佈時段' : '現有預約'}
+    <Dialog note={item.kind === 'blackout' ? '場地停用' : item.kind === 'setup' ? '場佈時段' : '現有預約'}
       title={item.title ?? '已預約'} color={room?.color} onClose={onClose}>
       <div className="dialog-body">
         <p className="taken">{item.kind === 'blackout' ? '此時段停止開放' : '此時段已有預約'}</p>

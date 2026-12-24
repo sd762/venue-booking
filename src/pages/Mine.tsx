@@ -75,7 +75,7 @@ export function Mine() {
 
   return (
     <section>
-      <PageHead eyebrow="MY BOOKINGS" title="我的預約"><a className="button primary" href="#/book"><Icon name="plus" />建立預約</a></PageHead>
+      <PageHead title="我的預約"><a className="button primary" href="#/book"><Icon name="plus" />建立預約</a></PageHead>
       <div className="mine-bar">
         <div className="segment" role="tablist">
           {(Object.keys(TABS) as Tab[]).map((key) => (

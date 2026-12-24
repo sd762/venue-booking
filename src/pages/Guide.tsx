@@ -5,7 +5,7 @@ import { PageHead } from '../ui/PageHead';
 
 const SECTIONS: { title: string; items: [string, string][] }[] = [
   { title: '建立預約', items: [
-    ['從看板或樓層地圖預約', '在「今日看板」按「預約此空間」，或在「樓層地圖」點選空間，系統會帶入最近的空檔。'],
+    ['從看板或樓層地圖預約', '在「今日看板」按空間旁的「預約」，或在「樓層地圖」點選空間，系統會帶入最近的空檔。'],
     ['在行事曆上選時間', '到「找會議室」，用滑鼠在空白時段橫向拖曳，或點一下，就會開啟預約視窗。'],
     ['找空檔', '在「找會議室」切換到「找空檔」，選日期、時長和人數，點選任何一個開始時間就能預約。也可以輸入「明天下午2點 8人 1.5小時」，讓系統填好條件。'],
     ['重複預約與場佈', '預約時可以設定每日、每週或每月重複，最多 180 場，被占用的日期會標示出來。需要提早布置時，選「會議前場佈」，會把會議開始前的時間一起保留。'],
@@ -33,7 +33,7 @@ const SECTIONS: { title: string; items: [string, string][] }[] = [
     ['搜尋不到同仁', '對方還沒登入過，也不在通訊錄裡。您可以直接輸入信箱，或請管理員匯入通訊錄。'],
   ] },
 ];
-const SHORTCUTS: [string, string][] = [['G 再按 H', '今日看板'], ['G 再按 O', '找會議室'], ['G 再按 B', '建立預約'], ['G 再按 M', '我的預約'], ['G 再按 W', '空間分析'], ['T', '切換風格'], ['?', '開啟說明書']];
+const SHORTCUTS: [string, string][] = [['G 再按 H', '今日看板'], ['G 再按 O', '找會議室'], ['G 再按 B', '建立預約'], ['G 再按 M', '我的預約'], ['G 再按 W', '空間分析'], ['T', '切換配色'], ['?', '開啟說明書']];
 
 export function Guide({ onTour }: { onTour(): void }) {
   const { me } = useApp();
@@ -47,7 +47,7 @@ export function Guide({ onTour }: { onTour(): void }) {
     .filter((s) => s.items.length);
   return (
     <section className="guide">
-      <PageHead eyebrow="USER GUIDE" title="使用說明書" note="從找空間、預約到邀請同仁，都在這裡。">
+      <PageHead title="使用說明書" note="從找空間、預約到邀請同仁，都在這裡。">
         <button type="button" className="primary" onClick={onTour}><Icon name="help" />開始互動導覽</button>
       </PageHead>
       <input type="search" aria-label="搜尋說明" placeholder="搜尋說明" value={search} onChange={(e) => setSearch(e.target.value)} />

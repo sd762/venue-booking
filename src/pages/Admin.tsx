@@ -12,7 +12,7 @@ export function Admin() {
   const [tab, setTab] = useState<keyof typeof TABS>('rooms');
   return (
     <section>
-      <PageHead eyebrow="ADMIN CENTER" title="管理中心" />
+      <PageHead title="管理中心" />
       <div className="tabs" role="tablist">
         {(Object.keys(TABS) as (keyof typeof TABS)[]).map((key) => (
           <button key={key} type="button" role="tab" aria-selected={tab === key} onClick={() => setTab(key)}>{TABS[key]}</button>
