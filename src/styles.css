@@ -4,7 +4,7 @@
  */
 :root {
   color-scheme: light;
-  --bg: #fbf5ec; --paper: #fffefb; --tint: #f5ecdf; --ink: #46342a; --soft: #75604f; --rule: #eadfd0; --rule-strong: #cdb9a3;
+  --bg: #fff; --paper: #fff; --tint: #f5ecdf; --ink: #46342a; --soft: #75604f; --rule: #eadfd0; --rule-strong: #cdb9a3;
   --fill: #8a5a41; --on-fill: #fffaf3; --go: #8a5a41; --go-hover: #734831; --on-go: #fffaf3;
   --taken: #f6e3d1; --on-taken: #46342a; --on-taken-soft: #73594a; --taken-bar: #c98d68; --block: #efcfb2; --on-block: #46342a;
   --mark: #b3cba2; --mark-soft: #e8f0df; --on-mark: #2f3b27; --soon: #f6d798; --on-soon: #46342a;
@@ -16,7 +16,7 @@
   color: var(--ink); background: var(--bg);
 }
 :root[data-theme=matcha] {
-  --bg: #f8f7ee; --paper: #fffffb; --tint: #eef0e2; --ink: #3a4030; --soft: #626a55; --rule: #e0e4d1; --rule-strong: #b7c0a3;
+  --bg: #fff; --paper: #fff; --tint: #eef0e2; --ink: #3a4030; --soft: #626a55; --rule: #e0e4d1; --rule-strong: #b7c0a3;
   --fill: #5f7350; --go: #5f7350; --go-hover: #4d5f40;
   --taken: #e5ebd6; --on-taken: #3a4030; --on-taken-soft: #596249; --taken-bar: #8fa57c; --block: #cddabb; --on-block: #323a28;
   --mark: #f3cfa0; --mark-soft: #fbeeda; --on-mark: #4a3520;

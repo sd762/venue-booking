@@ -1,8 +1,8 @@
 import { useCallback, useState } from 'react';
 
 export const THEMES: Record<string, { name: string; colors: [string, string, string] }> = {
-  wood: { name: '木色', colors: ['#fbf5ec', '#ecd6bc', '#8a5a41'] },
-  matcha: { name: '抹茶', colors: ['#f8f7ee', '#d5dfc4', '#5f7350'] },
+  wood: { name: '木色', colors: ['#ffffff', '#ecd6bc', '#8a5a41'] },
+  matcha: { name: '抹茶', colors: ['#ffffff', '#d5dfc4', '#5f7350'] },
   night: { name: '夜燈', colors: ['#2a221d', '#221b17', '#e0b08a'] },
 };
 export const SIZES: Record<string, string> = { normal: '標準', large: '大字', xlarge: '特大' };
