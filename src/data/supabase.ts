@@ -11,6 +11,19 @@ export function createSupabaseApi(url: string, key: string): Api {
     return data as T;
   }
 
+  // 資料庫一次最多回傳 1000 筆，資料多時分頁讀完
+  async function callAll<T>(name: string, args: Record<string, unknown>): Promise<T[]> {
+    const size = 1000;
+    const rows: T[] = [];
+    for (;;) {
+      const { data, error } = await client.rpc(name, args).order('start_at').order('id').range(rows.length, rows.length + size - 1);
+      if (error) throw new Error(error.message);
+      const page = data as T[];
+      rows.push(...page);
+      if (page.length < size) return rows;
+    }
+  }
+
   return {
     demo: false,
     async me() {
@@ -33,10 +46,10 @@ export function createSupabaseApi(url: string, key: string): Api {
     },
     async signOut() { await client.auth.signOut(); },
     rooms: () => call<Room[]>('list_rooms'),
-    occurrences: (from, to) => call<Occurrence[]>('list_occurrences', { p_from: from, p_to: to }),
+    occurrences: (from, to) => callAll<Occurrence>('list_occurrences', { p_from: from, p_to: to }),
     myBookings: () => call<MyBooking[]>('list_my_bookings'),
     people: () => call<Person[]>('list_contacts'),
-    records: (from, to) => call<BookingRecord[]>('list_records', { p_from: from, p_to: to }),
+    records: (from, to) => callAll<BookingRecord>('list_records', { p_from: from, p_to: to }),
     announcements: () => call<Announcement[]>('list_announcements'),
     markRead: (ids) => call('mark_announcements_read', { p_ids: ids }),
     policy: () => call<string>('get_page', { p_key: 'policy' }),
