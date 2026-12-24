@@ -1,7 +1,8 @@
+import { cleanAttendees } from './attendees';
 import { dateOf, formatSlot, MINUTE, toIso } from './time';
 import type { Api, AuditRow, BookingDetails, KeyLoan, Me, MyBooking, Occurrence, Room, Slot, UserRow } from './types';
 
-const STORAGE_KEY = 'venue-booking-demo-v1';
+const STORAGE_KEY = 'venue-booking-demo-v2';
 const ME: Me = { id: 'me', email: 'demo@example.com', full_name: '試用者', role: 'admin' };
 
 interface Entry extends Occurrence { status: 'confirmed' | 'cancelled'; request_id?: string }
@@ -29,13 +30,14 @@ function seed(): State {
     id: crypto.randomUUID(), booking_id: crypto.randomUUID(), room_id: `room-${room}`, parent_id: null,
     kind: 'meeting', start_at: toIso(today, start), end_at: toIso(today, end), title, description: '',
     organizer_name: who, organizer_email: 'sample@example.com', is_private: false, mine: false, status: 'confirmed',
+    invited: false, attendees: [],
   });
   return {
     rooms,
     entries: [
       sample(1, '09:00', '10:30', '範例：部門週會', '範例同仁甲'),
       sample(3, '13:30', '16:00', '範例：教育訓練', '範例同仁乙'),
-      sample(9, '14:00', '17:00', '範例：活動彩排', '範例同仁甲'),
+      { ...sample(9, '14:00', '17:00', '範例：活動彩排', '範例同仁甲'), invited: true, attendees: [ME.email] },
     ],
     keys: [], audit: [],
     users: [{ ...ME, active: true }, { id: 'u2', email: 'sample@example.com', full_name: '範例同仁甲', role: 'user', active: true }],
@@ -84,6 +86,7 @@ export function createDemoApi(storage: Pick<Storage, 'getItem' | 'setItem'> | nu
       id, booking_id: bookingId, request_id: requestId, room_id: roomId, parent_id: null, kind: 'meeting',
       start_at: slot.start, end_at: slot.end, title: d.title.trim(), description: d.description.trim(),
       organizer_name: ME.full_name, organizer_email: ME.email, is_private: d.is_private, mine: true, status: 'confirmed',
+      invited: false, attendees: cleanAttendees(d.attendees, ME.email),
     };
     place(draft, base);
     if (d.setup_minutes > 0) {
@@ -113,8 +116,10 @@ export function createDemoApi(storage: Pick<Storage, 'getItem' | 'setItem'> | nu
         title: e.title!, description: e.description!, is_private: e.is_private,
         setup_minutes: setup ? (Date.parse(setup.end_at) - Date.parse(setup.start_at)) / MINUTE : 0,
         series_size: state.entries.filter((s) => s.booking_id === e.booking_id && s.kind === 'meeting').length,
+        attendees: e.attendees,
       };
     }).sort((a, b) => Date.parse(b.start_at) - Date.parse(a.start_at)),
+    people: async () => state.users.filter((u) => u.active).map(({ email, full_name }) => ({ email, full_name })),
     createBooking: (requestId, roomId, details, slots) => commit((draft) => {
       if (draft.entries.some((e) => e.request_id === requestId)) return;
       const bookingId = crypto.randomUUID();
@@ -128,7 +133,7 @@ export function createDemoApi(storage: Pick<Storage, 'getItem' | 'setItem'> | nu
       placeMeeting(draft, id, entry.booking_id!, entry.request_id, roomId, slot, details);
       for (const e of draft.entries) {
         if (e.booking_id === entry.booking_id) {
-          Object.assign(e, { title: details.title.trim(), description: details.description.trim(), is_private: details.is_private });
+          Object.assign(e, { title: details.title.trim(), description: details.description.trim(), is_private: details.is_private, attendees: cleanAttendees(details.attendees, ME.email) });
         }
       }
       log(draft, 'booking.update', `${label(draft, entry.room_id)} ${formatSlot(entry.start_at, entry.end_at)} 改為 ${label(draft, roomId)} ${formatSlot(slot.start, slot.end)}`);
@@ -174,6 +179,7 @@ export function createDemoApi(storage: Pick<Storage, 'getItem' | 'setItem'> | nu
         id: crypto.randomUUID(), booking_id: null, room_id: roomId, parent_id: null, kind: 'blackout',
         start_at: slot.start, end_at: slot.end, title: reason.trim(), description: null, organizer_name: null,
         organizer_email: null, is_private: false, mine: false, status: 'confirmed',
+        invited: false, attendees: [],
       });
       log(draft, 'blackout.add', `${label(draft, roomId)} ${formatSlot(slot.start, slot.end)}`);
     }),

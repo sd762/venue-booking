@@ -1,6 +1,8 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useRef, type CSSProperties, type ReactNode } from 'react';
 
-export function Dialog({ title, onClose, children }: { title: string; onClose(): void; children: ReactNode }) {
+export function Dialog({ title, kicker, color, onClose, children }: {
+  title: string; kicker?: string; color?: string; onClose(): void; children: ReactNode;
+}) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const dialog = ref.current!;
@@ -9,9 +11,10 @@ export function Dialog({ title, onClose, children }: { title: string; onClose():
   }, []);
   return (
     <dialog ref={ref} aria-label={title} onCancel={(e) => { e.preventDefault(); onClose(); }}>
-      <header className="dialog-head">
-        <h2>{title}</h2>
-        <button type="button" className="icon" aria-label="關閉" onClick={onClose}>✕</button>
+      <header className="dialog-head" style={{ '--room': color } as CSSProperties}>
+        {color && <i className="bar" />}
+        <div>{kicker && <p className="kicker">{kicker}</p>}<h2>{title}</h2></div>
+        <button type="button" className="icon round" aria-label="關閉" onClick={onClose}>✕</button>
       </header>
       {children}
     </dialog>

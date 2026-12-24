@@ -1,6 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 import { hasCode } from './errors';
-import type { Api, AuditRow, KeyLoan, Me, MyBooking, Occurrence, Room, UserRow } from './types';
+import type { Api, AuditRow, KeyLoan, Me, MyBooking, Occurrence, Person, Room, UserRow } from './types';
 
 export function createSupabaseApi(url: string, key: string): Api {
   const client = createClient(url, key, { auth: { flowType: 'pkce' } });
@@ -35,13 +35,15 @@ export function createSupabaseApi(url: string, key: string): Api {
     rooms: () => call<Room[]>('list_rooms'),
     occurrences: (from, to) => call<Occurrence[]>('list_occurrences', { p_from: from, p_to: to }),
     myBookings: () => call<MyBooking[]>('list_my_bookings'),
+    people: () => call<Person[]>('list_people'),
     createBooking: (requestId, roomId, d, slots) => call('create_booking', {
       p_request_id: requestId, p_room_id: roomId, p_title: d.title, p_description: d.description,
-      p_is_private: d.is_private, p_setup_minutes: d.setup_minutes, p_slots: slots,
+      p_is_private: d.is_private, p_setup_minutes: d.setup_minutes, p_slots: slots, p_attendees: d.attendees,
     }),
     updateOccurrence: (id, roomId, slot, d) => call('update_occurrence', {
       p_id: id, p_room_id: roomId, p_start: slot.start, p_end: slot.end, p_title: d.title,
       p_description: d.description, p_is_private: d.is_private, p_setup_minutes: d.setup_minutes,
+      p_attendees: d.attendees,
     }),
     cancelOccurrence: (id, following) => call('cancel_occurrence', { p_id: id, p_following: following }),
     releaseOccurrence: (id) => call('release_occurrence', { p_id: id }),

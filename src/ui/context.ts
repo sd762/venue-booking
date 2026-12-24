@@ -1,12 +1,18 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { explain } from '../data/errors';
-import type { Api, Me, Room } from '../data/types';
+import type { Api, Me, Person, Room } from '../data/types';
+import type { Invitation } from './InviteDialog';
+import type { BookingDraft } from './useBookingForm';
 
 export interface AppState {
-  api: Api; me: Me; rooms: Room[];
+  api: Api; me: Me; rooms: Room[]; people: Person[];
   /** 資料有異動時遞增，各頁據此重新讀取 */
   version: number;
   refresh(): void;
+  /** 開啟快速預約或修改視窗 */
+  book(draft: BookingDraft): void;
+  /** 請使用者到 Google 日曆寄出邀請 */
+  invite(invitation: Invitation): void;
   notify(message: string, tone?: 'ok' | 'error'): void;
 }
 
@@ -18,9 +24,10 @@ export function useApp(): AppState {
   return value;
 }
 
+export const roomLabel = (room: Room) => `${room.building}－${room.name}`;
 export const roomName = (rooms: Room[], id: string) => {
   const room = rooms.find((r) => r.id === id);
-  return room ? `${room.building} ${room.name}` : '已移除的場地';
+  return room ? roomLabel(room) : '已移除的場地';
 };
 
 /** 讀取資料；參數或版本改變時重讀，只採用最後一次請求的結果。 */

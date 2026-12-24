@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useState, type CSSProperties } from 'react';
 import { formatMoment } from '../data/time';
-import { roomName, useAction, useApp, useLoad } from '../ui/context';
+import { PageHead } from '../ui/PageHead';
+import { roomLabel, roomName, useAction, useApp, useLoad } from '../ui/context';
 
 export function Keys() {
   const { api, me, rooms } = useApp();
@@ -12,15 +13,16 @@ export function Keys() {
 
   return (
     <section>
-      <header className="page-head"><div><h1>鑰匙</h1><p>拿走和歸還時各按一次，就查得到鑰匙在誰手上</p></div></header>
+      <PageHead eyebrow="ROOM KEYS" title="鑰匙登記" note="拿走和歸還時各按一次，就查得到鑰匙在誰手上" />
       {error && <p className="problem">{error}</p>}
       <ul className="list">
         {keyRooms.map((room) => {
           const loan = data?.find((k) => k.room_id === room.id && !k.returned_at);
           return (
-            <li key={room.id}>
+            <li key={room.id} style={{ '--room': room.color } as CSSProperties}>
+              <i className="bar" />
               <div className="grow">
-                <h2>{room.building} {room.name}</h2>
+                <h2>{roomLabel(room)}</h2>
                 <p>{!data ? '讀取中…' : loan
                   ? <><strong>{loan.mine ? '在您手上' : `在 ${loan.borrower_name} 手上`}</strong>（{loan.borrower_email}），{formatMoment(loan.borrowed_at)} 借出</>
                   : '在保管處'}</p>
@@ -45,7 +47,7 @@ export function Keys() {
         <h2>借還紀錄</h2>
         <select aria-label="篩選場地" value={roomFilter} onChange={(e) => setRoomFilter(e.target.value)}>
           <option value="">全部場地</option>
-          {keyRooms.map((r) => <option key={r.id} value={r.id}>{r.building} {r.name}</option>)}
+          {keyRooms.map((r) => <option key={r.id} value={r.id}>{roomLabel(r)}</option>)}
         </select>
       </div>
       <div className="table-wrap">

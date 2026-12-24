@@ -43,6 +43,8 @@ create table public.bookings (
   title text not null check (length(trim(title)) between 1 and 200),
   description text not null default '' check (length(description) <= 2000),
   is_private boolean not null default false,
+  -- 受邀者信箱，小寫、不重複；主題與受邀者都屬於整個系列
+  attendees text[] not null default '{}' check (cardinality(attendees) <= 100),
   created_at timestamptz not null default now()
 );
 
@@ -73,6 +75,7 @@ create index occurrences_start_idx on public.booking_occurrences(start_at);
 create index occurrences_booking_idx on public.booking_occurrences(booking_id);
 create index occurrences_parent_idx on public.booking_occurrences(parent_id);
 create index bookings_organizer_idx on public.bookings(organizer_id);
+create index bookings_attendees_idx on public.bookings using gin (attendees);
 
 create table public.key_loans (
   id uuid primary key default gen_random_uuid(),
@@ -141,6 +144,21 @@ begin
   if p_end <= now() then raise exception 'PAST_TIME'; end if;
 end $$;
 
+-- 整理受邀者信箱：去空白、轉小寫、去重複、排除主辦人；格式不對就整筆退回
+create function public.clean_attendees(p_emails text[], p_organizer text) returns text[]
+language plpgsql immutable set search_path = '' as $$
+declare v text[];
+begin
+  select coalesce(array_agg(distinct e order by e), '{}') into v
+  from (select lower(trim(x)) as e from unnest(p_emails) x) t
+  where e <> '' and e <> p_organizer;
+  if exists (select 1 from unnest(v) e where length(e) > 254 or e !~ '^[^\s@,;<>"]+@[^\s@,;<>"]+\.[^\s@,;<>"]+$') then
+    raise exception 'BAD_EMAIL';
+  end if;
+  if cardinality(v) > 100 then raise exception 'TOO_MANY_ATTENDEES'; end if;
+  return v;
+end $$;
+
 -- 取得可由目前使用者管理的會議場次（本人或管理員），並鎖定該列
 create function public.lock_own_occurrence(p_id uuid) returns public.booking_occurrences
 language plpgsql security definer set search_path = '' as $$
@@ -189,12 +207,21 @@ begin
     where r.active or u.role = 'admin' order by r.sort_order, r.building, r.name;
 end $$;
 
--- 不公開的預約，除了主辦人與管理員，其他人只看得到時段被占用
+-- 邀請與會人員時可以挑選的同仁（登入過且啟用中的帳號）
+create function public.list_people() returns table (email text, full_name text)
+language plpgsql security definer set search_path = '' as $$
+begin
+  perform public.require_user();
+  return query select p.email, p.full_name from public.profiles p where p.active order by p.full_name, p.email;
+end $$;
+
+-- 不公開的預約，除了主辦人、受邀者與管理員，其他人只看得到時段被占用
 create function public.list_occurrences(p_from timestamptz, p_to timestamptz)
 returns table (
   id uuid, booking_id uuid, room_id uuid, parent_id uuid, kind text,
   start_at timestamptz, end_at timestamptz, title text, description text,
-  organizer_name text, organizer_email text, is_private boolean, mine boolean
+  organizer_name text, organizer_email text, is_private boolean, mine boolean,
+  invited boolean, attendees text[]
 )
 language plpgsql security definer set search_path = '' as $$
 declare u public.profiles := public.require_user();
@@ -207,12 +234,15 @@ begin
     case when v.ok then p.full_name end,
     case when v.ok then p.email end,
     coalesce(b.is_private, false),
-    coalesce(b.organizer_id = u.id, false)
+    coalesce(b.organizer_id = u.id, false),
+    coalesce(u.email = any(b.attendees), false),
+    case when v.ok then b.attendees else '{}'::text[] end
   from public.booking_occurrences o
   left join public.bookings b on b.id = o.booking_id
   left join public.profiles p on p.id = b.organizer_id
   cross join lateral (
-    select b.id is not null and (not b.is_private or b.organizer_id = u.id or u.role = 'admin') as ok
+    select b.id is not null and (not b.is_private or b.organizer_id = u.id
+      or u.email = any(b.attendees) or u.role = 'admin') as ok
   ) v
   where o.status = 'confirmed' and o.start_at < p_to and o.end_at > p_from
   order by o.start_at;
@@ -222,7 +252,7 @@ create function public.list_my_bookings()
 returns table (
   id uuid, booking_id uuid, room_id uuid, start_at timestamptz, end_at timestamptz,
   status text, title text, description text, is_private boolean,
-  setup_minutes integer, series_size integer
+  setup_minutes integer, series_size integer, attendees text[]
 )
 language plpgsql security definer set search_path = '' as $$
 declare u public.profiles := public.require_user();
@@ -234,7 +264,8 @@ begin
       from public.booking_occurrences s
       where s.parent_id = o.id and s.status = 'confirmed' limit 1), 0),
     (select count(*)::integer from public.booking_occurrences c
-      where c.booking_id = b.id and c.kind = 'meeting')
+      where c.booking_id = b.id and c.kind = 'meeting'),
+    b.attendees
   from public.booking_occurrences o join public.bookings b on b.id = o.booking_id
   where b.organizer_id = u.id and o.kind = 'meeting'
   order by o.start_at desc limit 1000;
@@ -244,7 +275,8 @@ end $$;
 -- p_slots: [{"start": "...", "end": "..."}]，全部成立或全部不成立
 create function public.create_booking(
   p_request_id uuid, p_room_id uuid, p_title text, p_description text,
-  p_is_private boolean, p_setup_minutes integer, p_slots jsonb
+  p_is_private boolean, p_setup_minutes integer, p_slots jsonb,
+  p_attendees text[] default '{}'
 ) returns uuid
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -262,8 +294,9 @@ begin
   end if;
   if coalesce(p_setup_minutes, 0) not between 0 and 120 then raise exception 'BAD_SETUP'; end if;
 
-  insert into public.bookings(request_id, organizer_id, title, description, is_private)
-  values (p_request_id, u.id, trim(p_title), coalesce(trim(p_description), ''), coalesce(p_is_private, false))
+  insert into public.bookings(request_id, organizer_id, title, description, is_private, attendees)
+  values (p_request_id, u.id, trim(p_title), coalesce(trim(p_description), ''), coalesce(p_is_private, false),
+    public.clean_attendees(p_attendees, u.email))
   returning id into v_booking;
 
   for s in select x.start, x."end" from jsonb_to_recordset(p_slots)
@@ -283,10 +316,12 @@ begin
   return v_booking;
 end $$;
 
--- 主題、說明、是否公開套用到整個系列；場地與時間只改這一場
+-- 主題、說明、是否公開、受邀者套用到整個系列；場地與時間只改這一場
+-- 沒有傳 p_attendees 時保留原本的受邀者
 create function public.update_occurrence(
   p_id uuid, p_room_id uuid, p_start timestamptz, p_end timestamptz,
-  p_title text, p_description text, p_is_private boolean, p_setup_minutes integer
+  p_title text, p_description text, p_is_private boolean, p_setup_minutes integer,
+  p_attendees text[] default null
 ) returns void
 language plpgsql security definer set search_path = '' as $$
 declare u public.profiles := public.require_user(); o public.booking_occurrences;
@@ -296,7 +331,10 @@ begin
   if coalesce(p_setup_minutes, 0) not between 0 and 120 then raise exception 'BAD_SETUP'; end if;
   perform public.require_bookable(p_room_id, p_end);
   update public.bookings set title = trim(p_title), description = coalesce(trim(p_description), ''),
-    is_private = coalesce(p_is_private, false) where id = o.booking_id;
+    is_private = coalesce(p_is_private, false),
+    attendees = case when p_attendees is null then attendees else public.clean_attendees(p_attendees,
+      (select p.email from public.profiles p where p.id = organizer_id)) end
+  where id = o.booking_id;
   delete from public.booking_occurrences where parent_id = o.id;
   update public.booking_occurrences set room_id = p_room_id, start_at = p_start, end_at = p_end
   where id = o.id;
@@ -462,9 +500,9 @@ end $$;
 revoke all on all functions in schema public from public, anon, authenticated;
 grant execute on function
   public.app_me(), public.list_rooms(), public.list_occurrences(timestamptz, timestamptz),
-  public.list_my_bookings(),
-  public.create_booking(uuid, uuid, text, text, boolean, integer, jsonb),
-  public.update_occurrence(uuid, uuid, timestamptz, timestamptz, text, text, boolean, integer),
+  public.list_my_bookings(), public.list_people(),
+  public.create_booking(uuid, uuid, text, text, boolean, integer, jsonb, text[]),
+  public.update_occurrence(uuid, uuid, timestamptz, timestamptz, text, text, boolean, integer, text[]),
   public.cancel_occurrence(uuid, boolean), public.release_occurrence(uuid),
   public.list_keys(integer), public.borrow_key(uuid, text), public.return_key(uuid),
   public.admin_save_room(jsonb),

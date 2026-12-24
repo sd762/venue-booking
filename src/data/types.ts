@@ -12,12 +12,16 @@ export interface Occurrence {
   title: string | null; description: string | null;
   organizer_name: string | null; organizer_email: string | null;
   is_private: boolean; mine: boolean;
+  /** 目前使用者在受邀名單內 */
+  invited: boolean;
+  /** 受邀者信箱；沒有權限看內容時是空陣列 */
+  attendees: string[];
 }
 
 export interface MyBooking {
   id: string; booking_id: string; room_id: string; start_at: string; end_at: string;
   status: 'confirmed' | 'cancelled'; title: string; description: string; is_private: boolean;
-  setup_minutes: number; series_size: number;
+  setup_minutes: number; series_size: number; attendees: string[];
 }
 
 export interface KeyLoan {
@@ -25,11 +29,12 @@ export interface KeyLoan {
   returned_at: string | null; returned_how: 'returned' | 'handover' | null; note: string; mine: boolean;
 }
 
+export interface Person { email: string; full_name: string }
 export interface UserRow { id: string; email: string; full_name: string; role: 'user' | 'admin'; active: boolean }
 export interface AuditRow { id: number; actor: string; action: string; summary: string; created_at: string }
 
 export interface Slot { start: string; end: string }
-export interface BookingDetails { title: string; description: string; is_private: boolean; setup_minutes: number }
+export interface BookingDetails { title: string; description: string; is_private: boolean; setup_minutes: number; attendees: string[] }
 
 export interface Api {
   readonly demo: boolean;
@@ -40,6 +45,8 @@ export interface Api {
   rooms(): Promise<Room[]>;
   occurrences(from: string, to: string): Promise<Occurrence[]>;
   myBookings(): Promise<MyBooking[]>;
+  /** 邀請時可以挑選的同仁 */
+  people(): Promise<Person[]>;
   createBooking(requestId: string, roomId: string, details: BookingDetails, slots: Slot[]): Promise<void>;
   updateOccurrence(id: string, roomId: string, slot: Slot, details: BookingDetails): Promise<void>;
   cancelOccurrence(id: string, following: boolean): Promise<void>;

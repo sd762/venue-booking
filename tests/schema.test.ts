@@ -27,12 +27,12 @@ function as(user: string, sql: string, params: unknown[] = []): Promise<Row[]> {
 const at = (hours: number) => new Date(Math.floor(Date.now() / 3.6e6) * 3.6e6 + hours * 3.6e6).toISOString();
 
 async function book(user: string, start: number, end: number, opts: Partial<{
-  room: string; request: string; priv: boolean; setup: number; more: [number, number][];
+  room: string; request: string; priv: boolean; setup: number; more: [number, number][]; attendees: string[];
 }> = {}): Promise<string> {
   const slots = [[start, end], ...(opts.more ?? [])].map(([s, e]) => ({ start: at(s), end: at(e) }));
-  const rows = await as(user, 'select create_booking($1,$2,$3,$4,$5,$6,$7) id', [
+  const rows = await as(user, 'select create_booking($1,$2,$3,$4,$5,$6,$7,$8) id', [
     opts.request ?? crypto.randomUUID(), opts.room ?? room, '週會', '內容', opts.priv ?? false,
-    opts.setup ?? 0, JSON.stringify(slots),
+    opts.setup ?? 0, JSON.stringify(slots), opts.attendees ?? [],
   ]);
   return rows[0].id;
 }
@@ -165,6 +165,31 @@ describe('預約', () => {
     expect(b.title).toBe('維修');
     await as(ADMIN, 'select admin_remove_blackout($1)', [b.id]);
     await book(AMY, 2, 3);
+  });
+});
+
+describe('受邀者', () => {
+  it('整理信箱，受邀者看得到不公開的內容，其他人看不到名單', async () => {
+    await book(AMY, 1, 2, { priv: true, attendees: [' Ben@hok1.com.tw', 'ben@hok1.com.tw', 'amy@hok6.com.tw', 'guest@example.com'] });
+    expect((await occurrences(BEN))[0]).toMatchObject({ title: '週會', invited: true, mine: false, attendees: ['ben@hok1.com.tw', 'guest@example.com'] });
+    expect((await as(AMY, 'select * from list_my_bookings()'))[0].attendees).toHaveLength(2);
+    await book(ADMIN, 3, 4, { priv: true, attendees: ['guest@example.com'] });
+    expect((await occurrences(BEN))[1]).toMatchObject({ title: null, invited: false, attendees: [] });
+  });
+  it('信箱格式不對就不成立；修改時沒帶名單則保留原名單', async () => {
+    await expect(book(AMY, 1, 2, { attendees: ['不是信箱'] })).rejects.toThrow('BAD_EMAIL');
+    await book(AMY, 1, 2, { attendees: ['guest@example.com'] });
+    const [o] = await occurrences(AMY);
+    const update = 'select update_occurrence($1,$2,$3,$4,$5,$6,$7,$8)';
+    await as(AMY, update, [o.id, room, at(1), at(2), '改', '', false, 0]);
+    expect((await occurrences(AMY))[0]).toMatchObject({ title: '改', attendees: ['guest@example.com'] });
+    await as(AMY, update.replace('$8', '$8,$9'), [o.id, room, at(1), at(2), '改', '', false, 0, []]);
+    expect((await occurrences(AMY))[0].attendees).toEqual([]);
+  });
+  it('可挑選的同仁只有啟用中的帳號，未登入者不能讀', async () => {
+    await as(ADMIN, 'select admin_save_user($1,$2,$3)', [BEN, 'user', false]);
+    expect((await as(AMY, 'select * from list_people()')).map((p) => p.email)).toEqual(['admin@hok6.com.tw', 'amy@hok6.com.tw']);
+    await expect(as(OUTSIDER, 'select * from list_people()')).rejects.toThrow('NOT_REGISTERED');
   });
 });
 

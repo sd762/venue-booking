@@ -31,3 +31,8 @@ export const formatMoment = (value: string) => `${dateOf(value)} ${timeOf(value)
 
 export const minutesToTime = (total: number) =>
   `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
+
+export const minutesOf = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
+
+/** 看板與行事曆預設顯示的時段；其他時間一樣可以預約 */
+export const HOURS = { open: 8, close: 18 };

@@ -12,6 +12,8 @@ const MESSAGES: Record<string, string> = {
   ADMIN_ONLY: '這個功能只有管理員可以使用。',
   CANNOT_CHANGE_SELF: '不能變更自己的權限或停用自己。',
   REASON_REQUIRED: '請填寫停用原因。',
+  BAD_EMAIL: '受邀者的信箱格式不正確，請檢查後再送出。',
+  TOO_MANY_ATTENDEES: '受邀者最多 100 位。',
   occurrences_valid_period: '結束時間必須晚於開始時間。',
   bookings_title_check: '主題請填 1 到 200 個字。',
   bookings_description_check: '說明請勿超過 2000 個字。',

@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useState, type CSSProperties } from 'react';
 import { addDays, dateOf, formatMoment, formatSlot, toIso } from '../data/time';
 import type { Room } from '../data/types';
-import { roomName, useAction, useApp, useLoad } from '../ui/context';
+import { PageHead } from '../ui/PageHead';
+import { roomLabel, roomName, useAction, useApp, useLoad } from '../ui/context';
 import { Dialog } from '../ui/Dialog';
 
 const TABS = { rooms: '場地', blackouts: '停用時段', bookings: '所有預約', users: '使用者', audit: '操作紀錄' };
@@ -10,7 +11,7 @@ export function Admin() {
   const [tab, setTab] = useState<keyof typeof TABS>('rooms');
   return (
     <section>
-      <header className="page-head"><h1>管理</h1></header>
+      <PageHead eyebrow="ADMIN CENTER" title="管理中心" />
       <div className="tabs" role="tablist">
         {(Object.keys(TABS) as (keyof typeof TABS)[]).map((key) => (
           <button key={key} type="button" role="tab" aria-selected={tab === key} onClick={() => setTab(key)}>{TABS[key]}</button>
@@ -41,9 +42,10 @@ function Rooms() {
       </div>
       <ul className="list">
         {rooms.map((r) => (
-          <li key={r.id}>
+          <li key={r.id} style={{ '--room': r.color } as CSSProperties}>
+            <i className="bar" />
             <div className="grow">
-              <h2>{r.building} {r.name}{!r.active && <span className="tag">已停用</span>}</h2>
+              <h2>{roomLabel(r)}{!r.active && <span className="tag">已停用</span>}</h2>
               <p>{r.floor}，{r.capacity} 人{r.equipment.length > 0 && `，${r.equipment.join('、')}`}</p>
             </div>
             <div className="actions"><button type="button" onClick={() => setEditing(r)}>編輯</button></div>
@@ -110,7 +112,7 @@ function Blackouts() {
       }}>
         <label>場地
           <select value={form.roomId} onChange={(e) => set({ roomId: e.target.value })}>
-            {rooms.map((r) => <option key={r.id} value={r.id}>{r.building} {r.name}</option>)}
+            {rooms.map((r) => <option key={r.id} value={r.id}>{roomLabel(r)}</option>)}
           </select>
         </label>
         <label>原因<input required value={form.reason} placeholder="例如：冷氣維修" onChange={(e) => set({ reason: e.target.value })} /></label>

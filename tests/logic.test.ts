@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { calendarLink, parseEmails } from '../src/data/attendees';
 import { createDemoApi } from '../src/data/demo';
 import { explain } from '../src/data/errors';
 import { repeatDates } from '../src/data/recurrence';
@@ -28,7 +29,7 @@ describe('重複日期', () => {
 });
 
 describe('試用模式', () => {
-  const details = { title: '測試', description: '', is_private: false, setup_minutes: 0 };
+  const details = { title: '測試', description: '', is_private: false, setup_minutes: 0, attendees: [] };
   const day = addDays(dateOf(Date.now()), 3);
   const slot = (start: string, end: string) => ({ start: toIso(day, start), end: toIso(day, end) });
 
@@ -45,5 +46,20 @@ describe('試用模式', () => {
     const [booking] = await api.myBookings();
     await api.updateOccurrence(booking.id, 'room-1', slot('09:30', '10:30'), { ...details, setup_minutes: 15 });
     expect((await api.myBookings())[0]).toMatchObject({ setup_minutes: 15, start_at: toIso(day, '09:30') });
+  });
+});
+
+describe('受邀者', () => {
+  it('可貼上多個信箱，看不懂的部分留給使用者修正', () => {
+    expect(parseEmails('王小明 <Ming@hok1.com.tw>; a@b.co，a@b.co、小華')).toEqual({ emails: ['ming@hok1.com.tw', 'a@b.co'], rest: '小華' });
+  });
+  it('Google 日曆連結帶入時間與邀請對象', () => {
+    const url = new URL(calendarLink({
+      title: '週會 & 檢討', description: '', place: '本館－會議室一', attendees: ['a@b.co', 'c@d.co'],
+      start: '2026-12-24T01:00:00.000Z', end: '2026-12-24T02:00:00Z',
+    }));
+    expect(url.searchParams.get('add')).toBe('a@b.co,c@d.co');
+    expect(url.searchParams.get('dates')).toBe('20261224T010000Z/20261224T020000Z');
+    expect(url.searchParams.get('text')).toBe('週會 & 檢討');
   });
 });
