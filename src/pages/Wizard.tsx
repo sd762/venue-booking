@@ -40,7 +40,7 @@ export function Wizard() {
   return (
     <section>
       <a className="back" href="#/find"><Icon name="left" size={16} />返回找會議室</a>
-      <PageHead eyebrow="預約精靈" title="建立空間預約">
+      <PageHead title="建立空間預約">
         <button type="button" onClick={() => setImporting(true)}><Icon name="upload" />批次匯入（Excel）</button>
       </PageHead>
       {importing && <ImportDialog onClose={() => setImporting(false)} />}
@@ -73,7 +73,7 @@ export function Wizard() {
                   {rooms.filter((r) => r.active).map((r) => (
                     <button key={r.id} type="button" role="radio" aria-checked={form.roomId === r.id} style={{ '--room': r.color } as CSSProperties}
                       onClick={() => f.set({ roomId: r.id })}>
-                      <span>{r.floor}{slot && !f.checking && (f.clash(r.id, slot) ? <b className="status busy">已被占用</b> : <b className="status free">有空檔</b>)}</span><strong>{roomLabel(r)}</strong>
+                      <span>{r.floor}{slot && !f.checking && (f.clash(r.id, slot) ? <b className="status busy">已被占用</b> : <b className="status free">有空檔</b>)}</span><strong><i className="bar" />{roomLabel(r)}</strong>
                       <span><em>可容納 {r.capacity} 人</em>{r.equipment.join('、')}</span>
                     </button>
                   ))}

@@ -11,6 +11,7 @@ const PATHS = {
   sidebar: <><rect x="3" y="4" width="18" height="16" rx="3" /><path d="M9 4v16M15 9l-3 3 3 3" /></>,
   expand: <path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3" />,
   down: <path d="m6 9 6 6 6-6" />,
+  close: <path d="M18 6 6 18M6 6l12 12" />,
   left: <path d="m15 18-6-6 6-6" />,
   right: <path d="m9 18 6-6-6-6" />,
   search: <><circle cx="11" cy="11" r="8" /><path d="m21 21-4.3-4.3" /></>,
@@ -28,6 +29,11 @@ const PATHS = {
   people: <><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8" /></>,
   logout: <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9" />,
 };
+export const Logo = ({ size = 34 }: { size?: number }) => (
+  <svg className="logo" width={size} height={size} viewBox="0 0 32 32" aria-hidden="true">
+    <rect width="32" height="32" rx="8" /><path d="M8 27V5h12v22zM22.5 9H25v18h-2.5z" /><circle cx="16.6" cy="16.5" r="1.6" />
+  </svg>
+);
 export type IconName = keyof typeof PATHS;
 
 export const Icon = ({ name, size = 18 }: { name: IconName; size?: number }) => (

@@ -1,8 +1,9 @@
 import { useEffect, useRef, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { Icon } from './icons';
 
-export function Dialog({ title, kicker, color, onClose, children }: {
-  title: string; kicker?: string; color?: string;
+export function Dialog({ title, note, color, onClose, children }: {
+  title: string; note?: string; color?: string;
   /** 沒有給就不能直接關閉 */
   onClose?(): void; children: ReactNode;
 }) {
@@ -17,8 +18,8 @@ export function Dialog({ title, kicker, color, onClose, children }: {
     <dialog ref={ref} aria-label={title} onCancel={(e) => { e.preventDefault(); onClose?.(); }}>
       <header className="dialog-head" style={{ '--room': color } as CSSProperties}>
         {color && <i className="bar" />}
-        <div>{kicker && <p className="kicker">{kicker}</p>}<h2>{title}</h2></div>
-        {onClose && <button type="button" className="icon round" aria-label="關閉" onClick={onClose}>✕</button>}
+        <div><h2>{title}</h2>{note && <p>{note}</p>}</div>
+        {onClose && <button type="button" className="icon plain" aria-label="關閉" onClick={onClose}><Icon name="close" /></button>}
       </header>
       {children}
     </dialog>, document.body,

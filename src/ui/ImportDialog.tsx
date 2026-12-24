@@ -68,7 +68,7 @@ export function ImportDialog({ onClose }: { onClose(): void }) {
   }
 
   return (
-    <Dialog kicker="批次匯入" title="用 Excel 建立多筆預約" onClose={busy ? undefined : onClose}>
+    <Dialog note="批次匯入" title="用 Excel 建立多筆預約" onClose={busy ? undefined : onClose}>
       <div className="dialog-body">
         <p>先下載範本，每列填一筆預約，再上傳檔案。日期用 2027/01/05，時間用四位數，例如 0900。</p>
         <div className="import-actions">

@@ -16,7 +16,7 @@ export function Keys() {
 
   return (
     <section>
-      <PageHead eyebrow="ROOM KEYS" title="鑰匙登記" note="拿走和歸還時各按一次，就查得到鑰匙在誰手上" />
+      <PageHead title="鑰匙登記" note="拿走和歸還時各按一次，就查得到鑰匙在誰手上" />
       {error && <p className="problem">{error}</p>}
       <ul className="list">
         {keyRooms.map((room) => {
@@ -37,7 +37,7 @@ export function Keys() {
                       onClick={() => void run(() => api.returnKey(loan.id), '已登記歸還')}>{loan.mine ? '我已歸還' : '登記歸還'}</button>
                   )}
                   {!loan?.mine && (
-                    <button type="button" className={loan ? '' : 'primary'} disabled={busy}
+                    <button type="button" disabled={busy}
                       onClick={() => { if (loan) setTaking(room); else void run(() => api.borrowKey(room.id, ''), '已登記在您名下'); }}>{loan ? '鑰匙轉到我這裡' : '我拿走了'}</button>
                   )}
                 </div>

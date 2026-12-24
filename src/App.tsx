@@ -14,7 +14,7 @@ import { Wizard } from './pages/Wizard';
 import { Appearance, type Look } from './ui/Appearance';
 import { BookingDialog } from './ui/BookingDialog';
 import { AppContext, type AppState } from './ui/context';
-import { Icon, type IconName } from './ui/icons';
+import { Icon, Logo, type IconName } from './ui/icons';
 import { InviteDialog, type Invitation } from './ui/InviteDialog';
 import { MustRead, NoticeList, PolicyDialog } from './ui/Notices';
 import { Dialog } from './ui/Dialog';
@@ -36,7 +36,9 @@ const NAV: { path: string; label: string; icon: IconName }[] = [
 ];
 const SHORTCUTS: Record<string, string> = { h: '', o: 'find', b: 'book', m: 'mine', w: 'analytics' };
 const readRoute = () => location.hash.replace(/^#\/?/, '');
-const isLook = (v: Look) => Boolean(v && v.theme in THEMES);
+const isLook = (v: Look) => Boolean(v && typeof v === 'object');
+
+const DEFAULT_LOOK: Look = { theme: 'wood', size: 'normal', density: 'normal' };
 
 export function App({ api }: { api: Api }) {
   const [me, setMe] = useState<Me | null | undefined>(undefined);
@@ -49,7 +51,9 @@ export function App({ api }: { api: Api }) {
   const [invitation, setInvitation] = useState<Invitation | null>(null);
   const [notices, setNotices] = useState<Announcement[]>([]);
   const [panel, setPanel] = useState<'notices' | 'policy' | 'look' | 'more' | 'tour' | null>(null);
-  const [look, setLook] = usePref<Look>('look', { theme: 'qingfu', size: 'normal', density: 'normal' }, isLook);
+  const [saved, setLook] = usePref<Look>('look', DEFAULT_LOOK, isLook);
+  // 以前存的風格若已不存在就用預設，字級與密度照舊
+  const look = useMemo<Look>(() => ({ ...DEFAULT_LOOK, ...saved, theme: saved.theme in THEMES ? saved.theme : DEFAULT_LOOK.theme }), [saved]);
   const [narrow, setNarrow] = usePref('narrow', false);
   const [projecting, setProjecting] = useState(false);
   const [toast, setToast] = useState<{ message: string; tone: 'ok' | 'error' } | null>(null);
@@ -124,26 +128,25 @@ export function App({ api }: { api: Api }) {
   return (
     <AppContext value={state}>
       <div className={`shell${narrow ? ' narrow' : ''}${projecting ? ' projecting' : ''}`}>
-        <aside className="sidebar">
-          <a className="brand" href="#/"><span className="logo"><Icon name="calendar" size={20} /></span><span><strong>HOK Rooms</strong><small>SMART WORKPLACE</small></span></a>
+        <aside className="sidebar"><div>
+          <a className="brand" href="#/"><Logo /><span><strong>HOK Rooms</strong><small>智慧空間預約</small></span></a>
           <nav aria-label="主選單">
-            <p>工作區</p>{NAV.map(item)}
-            {admin && <><p>營運管理</p>{item({ path: 'admin', label: '管理中心', icon: 'admin' })}</>}
+            {NAV.map(item)}
+            {admin && <><hr />{item({ path: 'admin', label: '管理中心', icon: 'admin' })}</>}
           </nav>
-        </aside>
+        </div></aside>
         <div className="page">
           <header className="topbar">
             <button type="button" className="icon toggle" aria-label="收合選單" aria-pressed={narrow} onClick={() => setNarrow(!narrow)}><Icon name="sidebar" /></button>
-            <strong>智慧空間預約</strong>
+            <a className="topbar-brand" href="#/"><Logo size={28} />HOK Rooms</a>
             <button type="button" className="pill" aria-label="更新資料" onClick={() => { refresh(); notify('資料已更新'); }}><Icon name="refresh" size={16} /><span>更新資料</span></button>
             <button type="button" className="pill" aria-label={`公告${unread.length ? `，${unread.length} 則未讀` : ''}`} onClick={() => setPanel('notices')}>
               <Icon name="bell" size={16} /><span>公告</span>{unread.length > 0 && <b className={`badge${unread.some((a) => a.priority === 'urgent') ? ' urgent' : ''}`}>{unread.length}</b>}
             </button>
             <button type="button" className="pill desktop" onClick={() => setPanel('policy')}><Icon name="policy" size={16} /><span>管理辦法</span></button>
             <a className="button pill desktop" href="#/guide"><Icon name="help" size={16} /><span>說明書</span></a>
-            <button type="button" className="pill" aria-label="風格與排版" onClick={() => setPanel('look')}><Icon name="palette" size={16} /><span>風格</span></button>
+            <button type="button" className="pill" aria-label="顯示設定" onClick={() => setPanel('look')}><Icon name="palette" size={16} /><span>顯示</span></button>
             <div className="who">
-              <span className="avatar" aria-hidden="true">{state.me.full_name.slice(-2)}</span>
               <span className="who-name"><b>{state.me.full_name}</b><small>{admin ? '系統管理員' : '同仁'}</small></span>
               {!api.demo && <button type="button" className="icon" aria-label="登出" title="登出" onClick={() => {
                 void api.signOut().then(() => { setMe(null); setRooms(null); });

@@ -8,7 +8,7 @@ export function BookingDialog({ draft, onClose }: { draft: BookingDraft; onClose
   const { rooms } = useApp();
   const f = useBookingForm(draft, onClose);
   return (
-    <Dialog kicker={f.editing ? '編輯預約' : '建立預約'} title={f.room ? roomLabel(f.room) : '選擇空間'} color={f.room?.color} onClose={onClose}>
+    <Dialog note={f.editing ? '編輯預約' : '建立預約'} title={f.room ? roomLabel(f.room) : '選擇空間'} color={f.room?.color} onClose={onClose}>
       <form onSubmit={(e) => { e.preventDefault(); void f.submit(); }}>
         <div className="dialog-body form">
           <label className="wide">空間

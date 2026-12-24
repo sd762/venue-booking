@@ -11,9 +11,9 @@ export function Appearance({ look, onChange, onClose }: { look: Look; onChange(p
     </div></div>
   );
   return (
-    <Dialog kicker="APPEARANCE" title="風格與排版" onClose={onClose}>
+    <Dialog title="顯示設定" onClose={onClose}>
       <div className="dialog-body">
-        <div className="swatches" role="group" aria-label="風格">
+        <div className="swatches" role="group" aria-label="配色">
           {Object.entries(THEMES).map(([value, { name, colors }]) => (
             <button key={value} type="button" aria-pressed={look.theme === value} onClick={() => onChange({ theme: value })}>
               <span style={{ '--a': colors[0], '--b': colors[1], '--c': colors[2] } as CSSProperties}><i /><i /></span>{name}

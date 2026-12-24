@@ -19,7 +19,7 @@ export function ContactPicker({ value, onDone, onClose }: { value: string[]; onD
   const pages = Math.max(1, Math.ceil(list.length / PAGE));
   const all = list.length > 0 && list.every((p) => chosen.includes(p.email));
   return (
-    <Dialog kicker="邀請聯絡人" title="選擇與會人員" onClose={onClose}>
+    <Dialog note="邀請聯絡人" title="選擇與會人員" onClose={onClose}>
       <div className="dialog-body contacts">
         <div className="contacts-bar">
           <input type="search" aria-label="搜尋聯絡人" placeholder="搜尋姓名或信箱" value={search} onChange={(e) => { setSearch(e.target.value); setPage(0); }} />

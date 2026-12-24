@@ -61,7 +61,7 @@ function NoticeEditor({ initial, onClose }: { initial: NoticeForm; onClose(): vo
   const set = (patch: Partial<NoticeForm>) => setItem((i) => ({ ...i, ...patch }));
   const urls = images.split(/\s+/).filter(Boolean);
   return (
-    <Dialog kicker="公告管理" title={initial.id ? '編輯公告' : '新增公告'} onClose={onClose}>
+    <Dialog title={initial.id ? '編輯公告' : '新增公告'} onClose={onClose}>
       <form onSubmit={(e) => {
         e.preventDefault();
         void run(() => api.saveAnnouncement({ ...item, image_urls: urls, start_at: toIso(time.from, time.at), end_at: time.to ? toIso(time.to, time.until || '23:59') : null }), '公告已儲存').then((ok) => ok && onClose());

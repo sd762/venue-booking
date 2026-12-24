@@ -9,10 +9,9 @@ export function Agenda({ items, summary, onOpen }: { items: Occurrence[]; summar
   const { rooms } = useApp();
   const [open, setOpen] = useState(false);
   return (
-    <section className="agenda" aria-label="個人行程">
+    <section className={`agenda${items.length ? '' : ' none'}`} aria-label="個人行程">
       <button type="button" className="agenda-toggle" aria-expanded={open} disabled={items.length === 0} onClick={() => setOpen(!open)}>
-        <span className="agenda-icon"><Icon name="calendar" size={20} /></span>
-        <span className="agenda-copy"><span className="agenda-kicker">PERSONAL AGENDA</span>{summary}</span>
+        <span className="agenda-copy">{summary}</span>
         {items.length > 0 && <span className="agenda-chevron"><Icon name="down" /></span>}
       </button>
       {open && items.length > 0 && (

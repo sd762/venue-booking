@@ -1,11 +1,9 @@
 import { useState, type CSSProperties } from 'react';
 import { addDays, dateOf, MINUTE, timeOf, toIso } from '../data/time';
 import type { Occurrence, Room } from '../data/types';
-import { roomLabel, useApp, useLoad, useNow } from '../ui/context';
+import { floorNumber, roomLabel, useApp, useLoad, useNow } from '../ui/context';
 import { PageHead } from '../ui/PageHead';
 import { defaultSlot } from '../ui/slots';
-
-const floorNumber = (floor: string) => (/^(B|地下)/i.test(floor) ? -1 : 1) * Number(/\d+/.exec(floor)?.[0] ?? 0);
 
 function stateOf(items: Occurrence[], now: number): { tone: 'free' | 'soon' | 'busy'; text: string } {
   const current = items.find((o) => Date.parse(o.start_at) <= now && Date.parse(o.end_at) > now);
@@ -32,7 +30,7 @@ export function FloorMap() {
   );
   return (
     <section>
-      <PageHead eyebrow="FLOOR MAP" title="樓層地圖" note="看各館各樓層現在的使用狀態，點選空間就能預約。" />
+      <PageHead title="樓層地圖" note="看各館各樓層現在的使用狀態，點選空間就能預約。" />
       <div className="map-bar">
         <div className="filters">
           {select('building', '館別', [...new Set(active.map((r) => r.building))])}
@@ -60,7 +58,7 @@ export function FloorMap() {
                       <button key={room.id} type="button" className={`map-room ${state.tone}`} title={`預約 ${roomLabel(room)}`}
                         style={{ '--room': room.color, flexGrow: room.capacity >= 60 ? 3 : room.capacity >= 20 ? 2 : 1 } as CSSProperties}
                         onClick={() => book({ roomId: room.id, ...defaultSlot(now, items) })}>
-                        <i className="bar" /><span><strong>{room.name}</strong><small>{room.capacity} 人 · {state.text}</small></span>
+                        <i className="bar" /><span><strong>{room.name}</strong><small>{room.capacity} 人，{state.text}</small></span>
                       </button>
                     );
                   })}

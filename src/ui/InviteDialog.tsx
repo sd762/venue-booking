@@ -13,7 +13,7 @@ export function InviteDialog({ invitation, onClose }: { invitation: Invitation; 
   const [opened, setOpened] = useState<Set<number>>(new Set());
   const count = events[0].attendees.length;
   return (
-    <Dialog kicker={updated ? '預約已更新' : '預約成功'} title={`寄出邀請給 ${count} 位與會人員`} color="#2f7d63" onClose={onClose}>
+    <Dialog note={updated ? '預約已更新' : '預約成功'} title={`寄出邀請給 ${count} 位與會人員`} onClose={onClose}>
       <div className="dialog-body">
         <p>按下按鈕會開啟 Google 日曆，會議內容和邀請對象都已填好。在那裡按「儲存」，再選「傳送」，Google 就會寄出邀請信。</p>
         {updated && <p className="hint">之前已經寄過邀請的話，請直接在 Google 日曆修改原本的活動，與會者才不會收到兩份。</p>}

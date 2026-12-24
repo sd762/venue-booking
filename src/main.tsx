@@ -4,6 +4,9 @@ import { App } from './App';
 import { SUPABASE_KEY, SUPABASE_URL } from './config';
 import { createDemoApi } from './data/demo';
 import { createSupabaseApi } from './data/supabase';
+import '@fontsource-variable/noto-sans-tc';
+import '@fontsource-variable/nunito';
+import '@fontsource/huninn/400.css';
 import './styles.css';
 
 function browserStorage(): Storage | null {

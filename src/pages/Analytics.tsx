@@ -44,7 +44,7 @@ export function Analytics() {
   const peak = a?.peak && { day: Number(a.peak[0].split('-')[0]), hour: Number(a.peak[0].split('-')[1]), count: a.peak[1] };
   return (
     <section>
-      <PageHead eyebrow="OPERATIONS CENTER" title="空間分析" note="掌握會議室使用率、熱門時段與預約趨勢。">
+      <PageHead title="空間分析" note="掌握會議室使用率、熱門時段與預約趨勢。">
         <button type="button" className="primary" disabled={!a?.count} onClick={exportReport}><Icon name="download" />匯出報表</button>
       </PageHead>
       <div className="panel analysis-filters">

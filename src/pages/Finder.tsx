@@ -20,7 +20,7 @@ const shiftMonth = (date: string, by: number) => new Date(Date.UTC(Number(date.s
 interface ViewProps { rooms: Room[]; weekFirst: number; items: Occurrence[]; now: number; onOpen(item: Occurrence): void }
 
 export function Finder() {
-  const { api, me, rooms } = useApp();
+  const { api, rooms } = useApp();
   const now = useNow();
   const today = dateOf(now);
   const [mode, setMode] = useState<'calendar' | 'slots'>('calendar');
@@ -52,11 +52,14 @@ export function Finder() {
 
   return (
     <section>
-      <PageHead eyebrow="FIND A ROOM" title={`${me.full_name}，下一場會議想在哪裡進行？`} />
+      <PageHead title="找會議室" />
       {agenda.data && <Agenda items={agenda.data} onOpen={setDetail}
         summary={agenda.data.length ? `本週您還有 ${agenda.data.length} 場需要參加的會議` : '本週沒有需要參加的會議'} />}
       <div className="finder-head">
-        <h2>空間使用行事曆</h2>
+        <div className="segment">
+          <button type="button" aria-pressed={mode === 'calendar'} onClick={() => setMode('calendar')}>行事曆</button>
+          <button type="button" aria-pressed={mode === 'slots'} onClick={() => setMode('slots')}>找空檔</button>
+        </div>
         <div className="filters">
           <select aria-label="館別" value={filter.building} onChange={(e) => setFilter({ ...filter, building: e.target.value, room: '' })}>
             <option value="">全部館別</option>{[...new Set(active.map((r) => r.building))].map((b) => <option key={b}>{b}</option>)}
@@ -68,10 +71,6 @@ export function Finder() {
           <select aria-label="設備" value={filter.equipment} onChange={(e) => setFilter({ ...filter, equipment: e.target.value })}>
             <option value="">全部設備</option>{[...new Set(active.flatMap((r) => r.equipment))].map((e) => <option key={e}>{e}</option>)}
           </select>
-          <div className="segment">
-            <button type="button" aria-pressed={mode === 'calendar'} onClick={() => setMode('calendar')}><Icon name="calendar" size={16} />行事曆</button>
-            <button type="button" aria-pressed={mode === 'slots'} onClick={() => setMode('slots')}><Icon name="search" size={16} />找空檔</button>
-          </div>
         </div>
       </div>
       {error && <p className="problem">{error}</p>}
@@ -86,19 +85,19 @@ export function Finder() {
               <button type="button" className="icon" aria-label="往後" onClick={() => move(1)}><Icon name="right" /></button>
               <input type="date" aria-label="選擇日期" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} />
             </div>
-            <h3>{title}</h3>
+            <h2>{title}</h2>
             {view !== 'day' && <select className="week-first" aria-label="每週第一天" value={weekFirst} onChange={(e) => setWeekFirst(Number(e.target.value))}><option value={0}>週日開始</option><option value={1}>週一開始</option></select>}
             <div className="segment">
               {VIEWS.map(([key, text]) => <button key={key} type="button" aria-pressed={view === key} onClick={() => setView(key)}>{text}</button>)}
             </div>
           </header>
-          <div className="legend">
+          {view !== 'day' && <div className="legend">
             {shown.map((r) => (
               <button key={r.id} type="button" aria-pressed={filter.room === r.id} style={{ '--room': r.color } as CSSProperties}
                 title={filter.room === r.id ? '顯示全部空間' : '只看這個空間'}
                 onClick={() => setFilter({ ...filter, room: filter.room === r.id ? '' : r.id })}><i />{roomLabel(r)}</button>
             ))}
-          </div>
+          </div>}
           {shown.length === 0 ? <p className="empty">沒有符合條件的空間。</p>
             : view === 'day' ? <DayView {...props} date={date} favorites={favorites} onFavorite={(id) => setFavorites(favorites.includes(id) ? favorites.filter((f) => f !== id) : [...favorites, id])} />
               : view === 'week' ? <WeekView {...props} first={first} today={today} onDay={(d) => { setDate(d); setView('day'); }} />
@@ -174,7 +173,7 @@ function DayRow({ room, favorite, onFavorite, date, items, now, open, close, onO
   return (
     <div className="day-row" style={{ '--room': room.color } as CSSProperties}>
       <div className="day-room">
-        <strong>{roomLabel(room)}<button type="button" className={`star${favorite ? ' on' : ''}`} aria-pressed={favorite} aria-label={`收藏 ${roomLabel(room)}`} title={favorite ? '取消收藏' : '收藏，排到最前面'} onClick={onFavorite}><Icon name="star" size={14} /></button></strong>
+        <strong><i className="bar" />{roomLabel(room)}<button type="button" className={`star${favorite ? ' on' : ''}`} aria-pressed={favorite} aria-label={`收藏 ${roomLabel(room)}`} title={favorite ? '取消收藏' : '收藏，排到最前面'} onClick={onFavorite}><Icon name="star" size={14} /></button></strong>
         <span>{room.floor} · {room.capacity} 人 · {meetings ? `${meetings} 場` : '整天空檔'}</span>
         <button type="button" className="link" onClick={() => book({ roomId: room.id, ...(date === dateOf(now) ? defaultSlot(now, items) : defaultSlot(Date.parse(toIso(date, '09:00')), items)) })}>預約</button>
       </div>
@@ -343,7 +342,7 @@ function FindSlots({ rooms, all, now, onFilter }: { rooms: Room[]; all: Room[]; 
         <div className="calendar slot-rooms">
           {rows.map(({ room, starts }) => (
             <div key={room.id} style={{ '--room': room.color } as CSSProperties}>
-              <i className="bar" /><div><strong>{roomLabel(room)}</strong><span>{room.floor} · {room.capacity} 人 · {room.equipment.join('、')}</span></div>
+              <div><strong><i className="bar" />{roomLabel(room)}</strong><span>{room.floor} · {room.capacity} 人 · {room.equipment.join('、')}</span></div>
               <div>{starts.map((t) => (
                 <button key={t} type="button" className="pill" aria-label={`預約 ${roomLabel(room)} ${t}`} onClick={() => book({ roomId: room.id, date: form.date, start: t, end: minutesToTime(minutesOf(t) + form.minutes) })}>{t}</button>
               ))}{starts.length === 0 && <span className="hint">{form.start ? '這個時間不能預約' : `沒有連續 ${lengthText(form.minutes)}的空檔`}</span>}</div>

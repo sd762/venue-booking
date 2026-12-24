@@ -24,6 +24,8 @@ export function useApp(): AppState {
   return value;
 }
 
+/** 排序用的樓層數字，地下樓層為負 */
+export const floorNumber = (floor: string) => (/^(B|地下)/i.test(floor) ? -1 : 1) * Number(/\d+/.exec(floor)?.[0] ?? 0);
 export const roomLabel = (room: Room) => `${room.building}－${room.name}`;
 export const roomName = (rooms: Room[], id: string) => {
   const room = rooms.find((r) => r.id === id);
