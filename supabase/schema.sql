@@ -14,7 +14,8 @@ create table public.initial_admins (
 );
 
 create table public.profiles (
-  id uuid primary key references auth.users(id) on delete cascade,
+  -- 登入過的人等於 auth.users 的 id；從舊站搬來、還沒登入過的人先用隨機 id，第一次登入時由 app_me 換成本人的
+  id uuid primary key default gen_random_uuid(),
   email text not null unique,
   full_name text not null default '',
   role text not null default 'user' check (role in ('user', 'admin')),
@@ -39,7 +40,7 @@ create table public.rooms (
 create table public.bookings (
   id uuid primary key default gen_random_uuid(),
   request_id uuid not null unique,
-  organizer_id uuid not null references public.profiles(id),
+  organizer_id uuid not null references public.profiles(id) on update cascade,
   title text not null check (length(trim(title)) between 1 and 200),
   description text not null default '' check (length(description) <= 2000),
   is_private boolean not null default false,
@@ -80,7 +81,7 @@ create index bookings_attendees_idx on public.bookings using gin (attendees);
 create table public.key_loans (
   id uuid primary key default gen_random_uuid(),
   room_id uuid not null references public.rooms(id),
-  borrower_id uuid not null references public.profiles(id),
+  borrower_id uuid not null references public.profiles(id) on update cascade,
   borrowed_at timestamptz not null default now(),
   returned_at timestamptz,
   returned_how text check (returned_how in ('returned', 'handover')),
@@ -93,7 +94,7 @@ create index key_loans_history_idx on public.key_loans(borrowed_at desc);
 
 create table public.audit_logs (
   id bigint generated always as identity primary key,
-  actor_id uuid references public.profiles(id) on delete set null,
+  actor_id uuid references public.profiles(id) on update cascade on delete set null,
   action text not null,
   summary text not null,
   created_at timestamptz not null default now()
@@ -186,6 +187,13 @@ begin
   if coalesce(a.raw_app_meta_data ->> 'provider', '') <> 'google' or not exists (
     select 1 from public.allowed_domains d where d.domain = split_part(v_email, '@', 2)
   ) then raise exception 'DOMAIN_NOT_ALLOWED'; end if;
+
+  -- 從舊站搬來的同仁第一次登入：把保留的資料（含舊預約）接到本人的帳號
+  update public.profiles t set id = a.id,
+    full_name = coalesce(nullif(a.raw_user_meta_data ->> 'full_name', ''), t.full_name),
+    role = case when exists (select 1 from public.initial_admins i where i.email = v_email) then 'admin' else t.role end
+  where t.email = v_email and t.id <> a.id
+    and not exists (select 1 from auth.users x where x.id = t.id);
 
   insert into public.profiles as t (id, email, full_name, role) values (
     a.id, v_email,
@@ -508,7 +516,7 @@ create table public.announcements (
 
 create table public.announcement_reads (
   announcement_id uuid not null references public.announcements(id) on delete cascade,
-  user_id uuid not null references public.profiles(id) on delete cascade,
+  user_id uuid not null references public.profiles(id) on update cascade on delete cascade,
   read_at timestamptz not null default now(),
   primary key (announcement_id, user_id)
 );
@@ -664,6 +672,44 @@ begin
   order by o.start_at;
 end $$;
 
+-- 從舊站（Roomie）搬入預約。沿用舊站的編號，已搬過的會略過，所以可以分批或重複執行；
+-- 任何一筆與現有預約重疊時，整批退回。
+-- p_bookings: [{id, organizer_email, organizer_name, title, description, attendees, created_at,
+--               occurrences: [{id, room_id, parent_id, kind, start_at, end_at}]}]
+create function public.admin_import_bookings(p_bookings jsonb) returns integer
+language plpgsql security definer set search_path = '' as $$
+declare u public.profiles := public.require_admin(); b record; v_owner uuid; v_email text; n integer := 0;
+begin
+  if jsonb_typeof(p_bookings) <> 'array' or jsonb_array_length(p_bookings) not between 1 and 1000 then
+    raise exception 'BAD_IMPORT';
+  end if;
+  for b in select * from jsonb_to_recordset(p_bookings) as x(
+    id uuid, organizer_email text, organizer_name text, title text, description text,
+    attendees text[], created_at timestamptz, occurrences jsonb) loop
+    continue when exists (select 1 from public.bookings t where t.id = b.id);
+    v_email := lower(trim(b.organizer_email));
+    if not exists (select 1 from public.allowed_domains d where d.domain = split_part(v_email, '@', 2)) then
+      raise exception 'DOMAIN_NOT_ALLOWED';
+    end if;
+    insert into public.profiles(email, full_name)
+    values (v_email, coalesce(nullif(trim(b.organizer_name), ''), split_part(v_email, '@', 1)))
+    on conflict (email) do nothing;
+    select p.id into v_owner from public.profiles p where p.email = v_email;
+    insert into public.bookings(id, request_id, organizer_id, title, description, attendees, created_at)
+    values (b.id, b.id, v_owner, trim(b.title), coalesce(trim(b.description), ''),
+      public.clean_attendees(b.attendees, v_email), coalesce(b.created_at, now()));
+    -- 會議先於場佈，場佈才找得到所屬的會議
+    insert into public.booking_occurrences(id, booking_id, room_id, parent_id, kind, start_at, end_at, created_at)
+    select o.id, b.id, o.room_id, o.parent_id, o.kind, o.start_at, o.end_at, coalesce(b.created_at, now())
+    from jsonb_to_recordset(b.occurrences) as o(
+      id uuid, room_id uuid, parent_id uuid, kind text, start_at timestamptz, end_at timestamptz)
+    order by o.parent_id nulls first;
+    n := n + 1;
+  end loop;
+  if n > 0 then perform public.write_audit(u.id, 'booking.import', '從舊站搬入 ' || n || ' 筆預約'); end if;
+  return n;
+end $$;
+
 -- 9. 權限 --------------------------------------------------------------------
 do $$ declare t text; begin
   for t in select tablename from pg_tables where schemaname = 'public' loop
@@ -686,7 +732,8 @@ grant execute on function
   public.admin_save_announcement(jsonb), public.admin_delete_announcement(uuid),
   public.get_page(text), public.admin_save_page(text, text),
   public.list_contacts(), public.admin_import_contacts(jsonb, boolean),
-  public.list_records(timestamptz, timestamptz)
+  public.list_records(timestamptz, timestamptz),
+  public.admin_import_bookings(jsonb)
 to authenticated;
 
 -- 10. 初始資料 ----------------------------------------------------------------

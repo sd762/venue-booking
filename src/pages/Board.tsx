@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type CSSProperties } from 'react';
 import { addDays, dateOf, HOURS, MINUTE, minutesToTime, timeOf, toIso, weekdayOf, WEEKDAYS } from '../data/time';
 import type { Occurrence, Room } from '../data/types';
 import { Agenda } from '../ui/Agenda';
@@ -36,6 +36,7 @@ export function Board({ projecting, onProject }: { projecting: boolean; onProjec
     : '今天沒有需要參加的會議';
 
   const active = rooms.filter((r) => r.active);
+  const buildings = [...new Set(active.map((r) => r.building))];
   const itemsOf = (room: Room) => (data ?? []).filter((o) => o.room_id === room.id);
 
   function project() {
@@ -59,8 +60,8 @@ export function Board({ projecting, onProject }: { projecting: boolean; onProjec
       </PageHead>
       {error && <p className="problem">{error}</p>}
       {!projecting && data && <Agenda items={mine} summary={summary} onOpen={setDetail} />}
-      <div className="room-cards">
-        {[...new Set(active.map((r) => r.building))].map((building) => {
+      <div className="room-cards" style={{ '--buildings': buildings.length, '--rows': Math.max(1, ...buildings.map((b) => active.filter((r) => r.building === b).length)) } as CSSProperties}>
+        {buildings.map((building) => {
           const list = active.filter((r) => r.building === building).sort((a, b) => floorNumber(b.floor) - floorNumber(a.floor));
           const free = list.filter((r) => !itemsOf(r).some((o) => isNow(o, now))).length;
           return (

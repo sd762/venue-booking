@@ -267,3 +267,45 @@ describe('管理', () => {
     expect((await as(ADMIN, 'select * from admin_list_audit()'))[0]).toMatchObject({ action: 'room.save' });
   });
 });
+
+describe('搬入舊站預約', () => {
+  const NEW = '00000000-0000-0000-0000-000000000006';
+  const old = (n: number, start: number, end: number, email: string) => {
+    const id = (k: string) => `10000000-0000-0000-000${k}-00000000000${n}`;
+    return {
+      id: id('0'), organizer_email: email, organizer_name: '舊同仁', title: '舊會議', description: '',
+      attendees: ['ben@hok1.com.tw'], created_at: at(-100),
+      // 場佈故意排在會議前面，確認順序不影響結果
+      occurrences: [
+        { id: id('2'), room_id: room, parent_id: id('1'), kind: 'setup', start_at: at(start - 1), end_at: at(start) },
+        { id: id('1'), room_id: room, parent_id: null, kind: 'meeting', start_at: at(start), end_at: at(end) },
+      ],
+    };
+  };
+  const load = (user: string, items: unknown[]) =>
+    as(user, 'select admin_import_bookings($1) n', [JSON.stringify(items)]).then((r) => r[0].n);
+
+  it('含過去的預約一併搬入，重複執行會略過', async () => {
+    const items = [old(1, -40, -39, 'Old@hok6.com.tw'), old(2, 5, 6, 'amy@hok6.com.tw')];
+    expect(await load(ADMIN, items)).toBe(2);
+    expect(await load(ADMIN, items)).toBe(0);
+    const rows = await occurrences(AMY);
+    expect(rows).toHaveLength(4);
+    expect(rows.filter((r) => r.mine && r.kind === 'meeting')).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ kind: 'setup', organizer_email: 'old@hok6.com.tw', organizer_name: '舊同仁' });
+  });
+  it('本人第一次登入後接手舊預約並可取消', async () => {
+    await load(ADMIN, [old(3, 5, 6, 'new@hok6.com.tw')]);
+    await db.query(`insert into auth.users values ($1,'new@hok6.com.tw','{"provider":"google"}','{"full_name":"新同仁"}')`, [NEW]);
+    expect((await as(NEW, 'select * from app_me()'))[0]).toMatchObject({ id: NEW, full_name: '新同仁', role: 'user' });
+    const mine = await as(NEW, 'select * from list_my_bookings()');
+    expect(mine).toHaveLength(1);
+    expect((await as(NEW, 'select cancel_occurrence($1,false) n', [mine[0].id]))[0].n).toBe(1);
+  });
+  it('與現有預約重疊時整批退回；一般使用者不能搬', async () => {
+    await book(BEN, 5, 6);
+    await expect(load(ADMIN, [old(4, 20, 21, 'amy@hok6.com.tw'), old(5, 5, 6, 'amy@hok6.com.tw')])).rejects.toThrow('no_room_time_overlap');
+    expect(await occurrences(AMY)).toHaveLength(1);
+    await expect(load(AMY, [old(4, 20, 21, 'amy@hok6.com.tw')])).rejects.toThrow('ADMIN_ONLY');
+  });
+});
