@@ -2,13 +2,13 @@ import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 
 const STEPS: { route: string; target: string; title: string; text: string }[] = [
-  { route: '', target: '.room-cards', title: '看板狀態一目瞭然', text: '每一列是一個空間，依樓層排列。整列填滿深色的正在使用，其他都是空的。' },
+  { route: '', target: '.room-cards', title: '看板狀態一目瞭然', text: '每一列是一個空間，依樓層排列。整列上色的正在使用，其他都是空的。' },
   { route: '', target: '.mini-track', title: '點擊時段查看詳情', text: '色塊是已經預約的時段，點下去可以看是誰預約的。' },
   { route: 'find', target: '.calendar', title: '在行事曆上選時間', text: '在空白時段點一下或橫向拖曳就能預約，右上角可以切換月、週、日。' },
   { route: 'find', target: '.finder-head .segment', title: '不知道哪個時段有空？', text: '切換到「找空檔」，選日期、時長和人數，會列出每個空間能用的開始時間。' },
   { route: 'book', target: '.steps', title: '三步完成預約', text: '依序選空間、選時間、填會議資訊，最後一步可以邀請與會人員。' },
   { route: 'mine', target: '.mine-bar', title: '管理自己的預約', text: '在這裡編輯、取消或再訂一次，也看得到別人邀請您的會議。' },
-  { route: 'map', target: '.map-bar', title: '用樓層找空間', text: '只有外框的現在可用，黃色一小時內有會議，整塊填滿的正在使用。' },
+  { route: 'map', target: '.map-bar', title: '用樓層找空間', text: '只有外框的現在可用，蜂蜜黃的一小時內有會議，其他上色的正在使用。' },
   { route: 'keys', target: '.list', title: '登記鑰匙', text: '拿走和歸還時各按一次，大家就知道鑰匙在誰手上。' },
   { route: 'keys', target: '.topbar', title: '公告、管理辦法與說明', text: '新公告會顯示數字。想再看一次導覽，從說明書就能重新開始。' },
 ];

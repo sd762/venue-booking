@@ -38,7 +38,7 @@ const SHORTCUTS: Record<string, string> = { h: '', o: 'find', b: 'book', m: 'min
 const readRoute = () => location.hash.replace(/^#\/?/, '');
 const isLook = (v: Look) => Boolean(v && typeof v === 'object');
 
-const DEFAULT_LOOK: Look = { theme: 'sign', size: 'normal', density: 'normal' };
+const DEFAULT_LOOK: Look = { theme: 'wood', size: 'normal', density: 'normal' };
 
 export function App({ api }: { api: Api }) {
   const [me, setMe] = useState<Me | null | undefined>(undefined);
