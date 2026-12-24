@@ -56,9 +56,9 @@ export function FloorMap() {
                     const state = stateOf(items, now);
                     return (
                       <button key={room.id} type="button" className={`map-room ${state.tone}`} title={`預約 ${roomLabel(room)}`}
-                        style={{ flexGrow: room.capacity >= 60 ? 3 : room.capacity >= 20 ? 2 : 1 } as CSSProperties}
+                        style={{ '--room': room.color, flexGrow: room.capacity >= 60 ? 3 : room.capacity >= 20 ? 2 : 1 } as CSSProperties}
                         onClick={() => book({ roomId: room.id, ...defaultSlot(now, items) })}>
-                        <span><strong>{room.name}</strong><small>{room.capacity} 人，{state.text}</small></span>
+                        <i className="bar" /><span><strong>{room.name}</strong><small>{room.capacity} 人，{state.text}</small></span>
                       </button>
                     );
                   })}

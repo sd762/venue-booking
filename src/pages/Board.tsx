@@ -101,9 +101,9 @@ function RoomRow({ room, items, now, today, loaded, projecting, onOpen }: {
     : current ? `${current.kind === 'blackout' ? '停用' : '使用中'}至 ${timeOf(current.end_at)}`
       : until ? `空閒至 ${until}` : '空閒';
   return (
-    <article className={`room-card${current ? ' busy' : ''}`}>
+    <article className={`room-card${current ? ' busy' : ''}`} style={{ '--room': room.color } as CSSProperties}>
       <span className="floor">{room.floor}</span>
-      <div className="room-id"><h3>{room.name}</h3><span>{room.capacity} 人</span></div>
+      <div className="room-id"><i className="bar" /><h3>{room.name}</h3><span>{room.capacity} 人</span></div>
       <strong className="room-state">{state}</strong>
       <div className="room-next">
         {current && <p><b>{nameOf(current)}</b> {timeOf(current.start_at)}－{timeOf(current.end_at)}{current.organizer_name && !hidden(current) && `，${current.organizer_name}`}</p>}

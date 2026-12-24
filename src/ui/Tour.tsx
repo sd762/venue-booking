@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 
 const STEPS: { route: string; target: string; title: string; text: string }[] = [
   { route: '', target: '.room-cards', title: '看板狀態一目瞭然', text: '每一列是一個空間，依樓層排列。整列上色的正在使用，其他都是空的。' },
-  { route: '', target: '.mini-track', title: '點擊時段查看詳情', text: '色塊是已經預約的時段，點下去可以看是誰預約的。' },
+  { route: '', target: '.mini-track', title: '點擊時段查看詳情', text: '色塊是已經預約的時段，每個場地有自己的顏色，粗框是您自己的。點下去可以看是誰預約的。' },
   { route: 'find', target: '.calendar', title: '在行事曆上選時間', text: '在空白時段點一下或橫向拖曳就能預約，右上角可以切換月、週、日。' },
   { route: 'find', target: '.finder-head .segment', title: '不知道哪個時段有空？', text: '切換到「找空檔」，選日期、時長和人數，會列出每個空間能用的開始時間。' },
   { route: 'book', target: '.steps', title: '三步完成預約', text: '依序選空間、選時間、填會議資訊，最後一步可以邀請與會人員。' },

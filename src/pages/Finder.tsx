@@ -173,7 +173,7 @@ function DayRow({ room, favorite, onFavorite, date, items, now, open, close, onO
   return (
     <div className="day-row" style={{ '--room': room.color } as CSSProperties}>
       <div className="day-room">
-        <strong>{roomLabel(room)}<button type="button" className={`star${favorite ? ' on' : ''}`} aria-pressed={favorite} aria-label={`收藏 ${roomLabel(room)}`} title={favorite ? '取消收藏' : '收藏，排到最前面'} onClick={onFavorite}><Icon name="star" size={14} /></button></strong>
+        <strong><i className="bar" />{roomLabel(room)}<button type="button" className={`star${favorite ? ' on' : ''}`} aria-pressed={favorite} aria-label={`收藏 ${roomLabel(room)}`} title={favorite ? '取消收藏' : '收藏，排到最前面'} onClick={onFavorite}><Icon name="star" size={14} /></button></strong>
         <span>{room.floor} · {room.capacity} 人 · {meetings ? `${meetings} 場` : '整天空檔'}</span>
         <button type="button" className="link" onClick={() => book({ roomId: room.id, ...(date === dateOf(now) ? defaultSlot(now, items) : defaultSlot(Date.parse(toIso(date, '09:00')), items)) })}>預約</button>
       </div>
@@ -342,7 +342,7 @@ function FindSlots({ rooms, all, now, onFilter }: { rooms: Room[]; all: Room[]; 
         <div className="calendar slot-rooms">
           {rows.map(({ room, starts }) => (
             <div key={room.id} style={{ '--room': room.color } as CSSProperties}>
-              <div><strong>{roomLabel(room)}</strong><span>{room.floor} · {room.capacity} 人 · {room.equipment.join('、')}</span></div>
+              <div><strong><i className="bar" />{roomLabel(room)}</strong><span>{room.floor} · {room.capacity} 人 · {room.equipment.join('、')}</span></div>
               <div>{starts.map((t) => (
                 <button key={t} type="button" className="pill" aria-label={`預約 ${roomLabel(room)} ${t}`} onClick={() => book({ roomId: room.id, date: form.date, start: t, end: minutesToTime(minutesOf(t) + form.minutes) })}>{t}</button>
               ))}{starts.length === 0 && <span className="hint">{form.start ? '這個時間不能預約' : `沒有連續 ${lengthText(form.minutes)}的空檔`}</span>}</div>
