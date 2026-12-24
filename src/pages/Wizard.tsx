@@ -81,7 +81,7 @@ export function Wizard() {
               </>
             )}
             {step === 1 && <><h2>選擇預約時間</h2><p className="hint">{room?.usage_note || '任何空檔都可以預約，不限時長。'}</p><div className="form"><TimeFields f={f} /></div></>}
-            {step === 2 && <><h2>填寫會議資訊</h2><p className="hint">有邀請人員時，完成後會帶您到 Google 日曆寄出邀請。</p><div className="form"><DetailFields f={f} focus />
+            {step === 2 && <><h2>填寫會議資訊</h2><p className="hint">有邀請人員時，完成後再選擇用 Google 日曆或 Gmail 寄出邀請。</p><div className="form"><DetailFields f={f} focus />
               {companions.length > 0 && <div className="habits wide"><span>常邀請的人</span>{companions.map((email) => <button key={email} type="button" className="pill" onClick={() => f.set({ attendees: [...form.attendees, email] })}>＋ {people.find((p) => p.email === email)?.full_name || email}</button>)}</div>}
             </div></>}
           </div>

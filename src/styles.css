@@ -356,7 +356,11 @@ dialog::backdrop { background: rgb(60 40 26 / .45); }
 .facts dd { overflow-wrap: anywhere; }
 .facts dd b { display: block; font-size: 24px; line-height: 1.3; font-weight: 600; }
 .pre { white-space: pre-wrap; }
-.invites { margin-top: 14px; max-height: 300px; overflow: auto; }
+.send-way { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--rule); }
+.send-way h3 { margin: 0 0 4px; font-size: 16px; }
+.send-way > :is(.button, button) { margin-top: 10px; }
+.send-way pre { max-height: 180px; margin: 8px 0 0; padding: 12px 14px; overflow: auto; border-radius: 10px; background: var(--paper-2); font: inherit; font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.invites { margin-top: 6px; max-height: 300px; overflow: auto; }
 .invites li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 2px; border-top: 1px solid var(--rule); font-weight: 600; }
 .toast { position: fixed; inset: auto auto 28px 50%; transform: translateX(-50%); margin: 0; border: 0; border-radius: var(--r); padding: 13px 20px; background: var(--fill); color: var(--on-fill); font-weight: 600; max-width: calc(100vw - 32px); box-shadow: var(--lift); }
 .toast.error { background: #ab3d29; color: #fff; }

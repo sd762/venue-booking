@@ -1,6 +1,6 @@
 import { unzipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
-import { calendarLink, parseEmails } from '../src/data/attendees';
+import { calendarLink, gmailLink, inviteText, parseEmails } from '../src/data/attendees';
 import { analyze } from '../src/data/analytics';
 import { createDemoApi } from '../src/data/demo';
 import { toCsv } from '../src/data/files';
@@ -69,6 +69,18 @@ describe('受邀者', () => {
     expect(url.searchParams.get('add')).toBe('a@b.co,c@d.co');
     expect(url.searchParams.get('dates')).toBe('20261224T010000Z/20261224T020000Z');
     expect(url.searchParams.get('text')).toBe('週會 & 檢討');
+  });
+  it('邀請內容一定有時間地點，信件會寄副本給預約人', () => {
+    const event = { title: '盤點&月會', description: '', place: '本館－會議室一', attendees: ['a@b.co'], start: '2026-12-24T01:00:00Z', end: '2026-12-24T02:00:00Z' };
+    const text = inviteText([event], '王小明', 'https://example.com/');
+    expect(text).toContain('時間：12月24日（四） 09:00–10:00');
+    expect(text).toContain('地點：本館－會議室一');
+    const url = new URL(gmailLink(event, 'me@hok1.com.tw', '會議邀請：盤點&月會', text));
+    expect(url.pathname).toBe('/mail/u/me@hok1.com.tw/');
+    expect(url.searchParams.get('cc')).toBe('me@hok1.com.tw');
+    expect(url.searchParams.get('su')).toBe('會議邀請：盤點&月會');
+    expect(url.searchParams.get('body')).toBe(text);
+    expect(gmailLink(event, 'me@hok1.com.tw', '', '字'.repeat(2000)).length).toBeLessThan(4500);
   });
 });
 

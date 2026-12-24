@@ -1,33 +1,52 @@
 import { useState } from 'react';
-import { calendarLink, type CalendarEvent } from '../data/attendees';
+import { calendarLink, gmailLink, inviteText, type CalendarEvent } from '../data/attendees';
 import { formatSlot } from '../data/time';
 import { useApp } from './context';
 import { Dialog } from './Dialog';
 
 export interface Invitation { events: CalendarEvent[]; updated: boolean }
 
-/** 預約成立後，帶使用者到 Google 日曆寄出邀請 */
+/** 預約成立後，帶使用者寄出邀請；本系統不會自己寄信，所以要說清楚還沒寄出 */
 export function InviteDialog({ invitation, onClose }: { invitation: Invitation; onClose(): void }) {
-  const { api, me } = useApp();
+  const { api, me, notify } = useApp();
   const { events, updated } = invitation;
   const [opened, setOpened] = useState<Set<number>>(new Set());
-  const count = events[0].attendees.length;
+  const { title, place, attendees } = events[0];
+  const account = api.demo ? '' : me.email;
+  const site = `${location.origin}${location.pathname}`;
+  const text = inviteText(events, me.full_name, site);
+  const copy = () => navigator.clipboard.writeText(text).then(
+    () => notify('已複製，可以貼到 LINE 或信件'), () => notify('無法複製，請直接選取文字', 'error'));
   return (
-    <Dialog note={updated ? '預約已更新' : '預約成功'} title={`寄出邀請給 ${count} 位與會人員`} onClose={onClose}>
+    <Dialog note={updated ? '預約已更新' : '預約成功'} title="邀請還沒寄出，請選擇寄送方式" onClose={onClose}>
       <div className="dialog-body">
-        <p>按下按鈕會開啟 Google 日曆，會議內容和邀請對象都已填好。在那裡按「儲存」，再選「傳送」，Google 就會寄出邀請信。</p>
-        {updated && <p className="hint">之前已經寄過邀請的話，請直接在 Google 日曆修改原本的活動，與會者才不會收到兩份。</p>}
-        <ul className="invites">
-          {events.map((event, i) => (
-            <li key={event.start}>
-              <span>{formatSlot(event.start, event.end)}</span>
-              <a className={`button${opened.has(i) ? '' : ' primary'}`} href={calendarLink(event, api.demo ? '' : me.email)} target="_blank" rel="noreferrer"
-                onClick={() => setOpened(new Set(opened).add(i))}>{opened.has(i) ? '再開一次' : '寄出 Google 邀請'}</a>
-            </li>
-          ))}
-        </ul>
+        <p>場地已經訂好了：{title}，{place}。以下方式擇一，就能通知 {attendees.length} 位與會人員。</p>
+        {updated && <p className="hint">之前用 Google 日曆寄過邀請的話，請直接在 Google 日曆修改原本的活動，與會者才不會收到兩份。</p>}
+        <section className="send-way">
+          <h3>用 Google 日曆邀請</h3>
+          <p className="hint">開啟後按「儲存」，再按「傳送」才會寄出。對方會收到信，活動也會加進雙方的日曆。Google 不會寄信給您自己，在您的日曆看得到這場活動，就表示已建立。</p>
+          <ul className="invites">
+            {events.map((event, i) => (
+              <li key={event.start}>
+                <span>{formatSlot(event.start, event.end)}</span>
+                <a className={`button${opened.has(i) ? '' : ' primary'}`} href={calendarLink(event, account, inviteText([event], me.full_name, site))} target="_blank" rel="noreferrer"
+                  onClick={() => setOpened(new Set(opened).add(i))}>{opened.has(i) ? '再開一次' : '開啟 Google 日曆'}</a>
+              </li>
+            ))}
+          </ul>
+        </section>
+        <section className="send-way">
+          <h3>用 Gmail 寄信，自己也收到一份</h3>
+          <p className="hint">收件人、時間、地點都已填好，副本是您自己。開啟後按「傳送」才會寄出。</p>
+          <a className="button" href={gmailLink(events[0], account, `會議邀請：${title}`, text)} target="_blank" rel="noreferrer">開啟 Gmail</a>
+        </section>
+        <section className="send-way">
+          <h3>複製內容，貼到 LINE</h3>
+          <pre>{text}</pre>
+          <button type="button" onClick={() => void copy()}>複製會議內容</button>
+        </section>
       </div>
-      <footer className="dialog-foot"><button type="button" onClick={onClose}>完成</button></footer>
+      <footer className="dialog-foot"><button type="button" onClick={onClose}>關閉</button></footer>
     </Dialog>
   );
 }
