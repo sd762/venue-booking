@@ -10,7 +10,7 @@ export interface BookingDraft {
   occurrenceId?: string;
   seriesSize?: number;
   roomId: string; date: string; start: string; end: string;
-  title?: string; description?: string; isPrivate?: boolean; setupMinutes?: number; attendees?: string[];
+  title?: string; description?: string; setupMinutes?: number; attendees?: string[];
 }
 
 /** 預約表單的狀態與規則，快速預約視窗和預約精靈共用。 */
@@ -23,7 +23,7 @@ export function useBookingForm(draft: BookingDraft, onSaved: () => void) {
   const request = useRef({ content: '', id: '' });
   const [form, setForm] = useState({
     roomId: draft.roomId, date: draft.date, start: draft.start, end: draft.end,
-    title: draft.title ?? '', description: draft.description ?? '', isPrivate: draft.isPrivate ?? false,
+    title: draft.title ?? '', description: draft.description ?? '',
     setup: draft.setupMinutes ?? 0, attendees: draft.attendees ?? [],
   });
   const [repeat, setRepeatState] = useState({
@@ -89,7 +89,7 @@ export function useBookingForm(draft: BookingDraft, onSaved: () => void) {
 
   async function submit() {
     if (!ready) return;
-    const details = { title: form.title, description: form.description, is_private: form.isPrivate, setup_minutes: form.setup, attendees: form.attendees };
+    const details = { title: form.title, description: form.description, setup_minutes: form.setup, attendees: form.attendees };
     const times = chosen.map(({ start, end }) => ({ start, end }));
     const content = JSON.stringify([form.roomId, details, times]);
     if (request.current.content !== content) request.current = { content, id: crypto.randomUUID() };

@@ -36,7 +36,7 @@ export function Analytics() {
       ['日期', '開始', '結束', '時長(分)', '空間', '主題', '預約人', '信箱', '網域', '狀態'],
       ...records.filter((r) => r.status === mode).map((r) => [
         dateOf(r.start_at), timeOf(r.start_at), timeOf(r.end_at), Math.round((Date.parse(r.end_at) - Date.parse(r.start_at)) / MINUTE),
-        roomName(rooms, r.room_id), r.title ?? '（不公開）', r.organizer_name ?? '', r.organizer_email ?? '', r.domain, r.status === 'cancelled' ? '已取消' : '有效',
+        roomName(rooms, r.room_id), r.title ?? '', r.organizer_name ?? '', r.organizer_email ?? '', r.domain, r.status === 'cancelled' ? '已取消' : '有效',
       ]),
     ]), 'text/csv;charset=utf-8');
   }

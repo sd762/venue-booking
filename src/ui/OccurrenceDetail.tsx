@@ -27,7 +27,6 @@ export function OccurrenceDetail({ item, onClose }: { item: Occurrence; onClose(
             </dd></div>
           )}
           {item.description && <div><dt>會議說明</dt><dd className="pre">{item.description}</dd></div>}
-          {item.kind !== 'blackout' && item.title === null && <div><dt>會議說明</dt><dd>預約人選擇不公開內容</dd></div>}
         </dl>
       </div>
       <footer className="dialog-foot">

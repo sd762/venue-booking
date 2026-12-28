@@ -64,7 +64,7 @@ export function Mine() {
     <>
       <i className="bar" />
       <div className="grow">
-        <h2>{b.title}{b.is_private && <span className="tag">不公開</span>}{'series_size' in b && b.series_size > 1 && <span className="tag">共 {b.series_size} 場</span>}</h2>
+        <h2>{b.title}{'series_size' in b && b.series_size > 1 && <span className="tag">共 {b.series_size} 場</span>}</h2>
         <p>{roomName(rooms, b.room_id)} · {rooms.find((r) => r.id === b.room_id)?.floor}{b.attendees.length > 0 && ` · 邀請 ${b.attendees.length} 位`}{'setup_minutes' in b && b.setup_minutes > 0 && ` · 場佈 ${b.setup_minutes} 分鐘`}</p>
       </div>
       <div className="when">{dateOf(b.start_at) === dateOf(b.end_at)
@@ -124,7 +124,7 @@ export function Mine() {
                 {active ? <BookingActions booking={b} /> : (
                   <button type="button" onClick={() => book({
                     roomId: rooms.some((r) => r.id === b.room_id && r.active) ? b.room_id : '', date: today, start: timeOf(b.start_at), end: timeOf(b.end_at),
-                    title: b.title, description: b.description, isPrivate: b.is_private, setupMinutes: b.setup_minutes, attendees: b.attendees,
+                    title: b.title, description: b.description, setupMinutes: b.setup_minutes, attendees: b.attendees,
                   })}>再訂</button>
                 )}
               </div>

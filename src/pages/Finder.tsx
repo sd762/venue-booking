@@ -14,6 +14,8 @@ import { columns, defaultSlot, freeStarts, slotFrom, weekStart } from '../ui/slo
 type View = 'month' | 'week' | 'day';
 const VIEWS: [View, string][] = [['month', '月'], ['week', '週'], ['day', '日']];
 const nameOf = (o: Occurrence) => (o.kind === 'setup' ? '場佈' : o.title ?? '已預約');
+/** 讓同仁直接看出要找誰協調場地 */
+const withWho = (o: Occurrence) => `${nameOf(o)}${o.organizer_name ? `，${o.organizer_name}` : ''}`;
 const shortDate = (date: string) => `${Number(date.slice(5, 7))}/${Number(date.slice(8))}`;
 const shiftMonth = (date: string, by: number) => new Date(Date.UTC(Number(date.slice(0, 4)), Number(date.slice(5, 7)) - 1 + by, 1)).toISOString().slice(0, 10);
 
@@ -195,10 +197,10 @@ function DayRow({ room, favorite, onFavorite, date, items, now, open, close, onO
         {items.map((o) => {
           const left = place(Date.parse(o.start_at));
           const width = place(Date.parse(o.end_at)) - left;
-          const label = `${timeOf(o.start_at)}–${timeOf(o.end_at)} ${nameOf(o)}`;
+          const label = `${timeOf(o.start_at)}–${timeOf(o.end_at)} ${withWho(o)}`;
           return width > 0 && (
             <button key={o.id} type="button" className={`block ${o.kind}${o.mine || o.invited ? ' own' : ''}`} title={label} aria-label={label}
-              style={{ left: `${left}%`, width: `${width}%` }} onClick={() => onOpen(o)}>{nameOf(o)}</button>
+              style={{ left: `${left}%`, width: `${width}%` }} onClick={() => onOpen(o)}>{nameOf(o)}{o.organizer_name && <small>{o.organizer_name}</small>}</button>
           );
         })}
         {ends && <div className="selecting" style={{ left: `${((ends[0] - open * 60) / ((close - open) * 60)) * 100}%`, width: `${((ends[1] - ends[0]) / ((close - open) * 60)) * 100}%` }}>{minutesToTime(ends[0])}–{minutesToTime(Math.min(ends[1], 1439))}</div>}
@@ -240,11 +242,11 @@ function WeekView({ rooms, items, now, first, today, onOpen, onDay }: ViewProps 
                   const top = place(Date.parse(o.start_at));
                   const { index, total } = layout.get(o.id)!;
                   const room = rooms.find((r) => r.id === o.room_id);
-                  const label = `${timeOf(o.start_at)}–${timeOf(o.end_at)} ${nameOf(o)}${room ? `，${roomLabel(room)}` : ''}`;
+                  const label = `${timeOf(o.start_at)}–${timeOf(o.end_at)} ${withWho(o)}${room ? `，${roomLabel(room)}` : ''}`;
                   return (
                     <button key={o.id} type="button" className={`soft ${o.kind}${o.mine || o.invited ? ' own' : ''}`} title={label} aria-label={label} onClick={() => onOpen(o)}
                       style={{ '--room': colorOf(o.room_id), top: `${top}%`, height: `${place(Date.parse(o.end_at)) - top}%`, left: `calc(${(index / total) * 100}% + 2px)`, width: `calc(${100 / total}% - 4px)` } as CSSProperties}>
-                      <b>{nameOf(o)}</b><span>{timeOf(o.start_at)}</span>
+                      <b>{nameOf(o)}</b><span>{timeOf(o.start_at)}{o.organizer_name && ` ${o.organizer_name}`}</span>
                     </button>
                   );
                 })}
@@ -273,8 +275,8 @@ function MonthView({ rooms, items, weekFirst, first, days, month, today, onOpen,
             <div key={d} className={`cell${d.startsWith(month) ? '' : ' other'}${d === today ? ' today' : ''}`}>
               <button type="button" className="cell-day" aria-label={`查看 ${formatDate(d)}`} onClick={() => onDay(d)}><b>{Number(d.slice(8))}</b><span>{list.length ? `${list.length} 場` : '有空間'}</span></button>
               {list.slice(0, 3).map((o) => (
-                <button key={o.id} type="button" className={`cell-item${o.mine || o.invited ? ' own' : ''}`} style={{ '--room': rooms.find((r) => r.id === o.room_id)?.color } as CSSProperties} onClick={() => onOpen(o)}>
-                  {dateOf(o.start_at) === d ? timeOf(o.start_at) : '延續'} {nameOf(o)}
+                <button key={o.id} type="button" title={withWho(o)} className={`cell-item${o.mine || o.invited ? ' own' : ''}`} style={{ '--room': rooms.find((r) => r.id === o.room_id)?.color } as CSSProperties} onClick={() => onOpen(o)}>
+                  {dateOf(o.start_at) === d ? timeOf(o.start_at) : '延續'} {withWho(o)}
                 </button>
               ))}
               {list.length > 3 && <button type="button" className="link" onClick={() => onDay(d)}>另有 {list.length - 3} 場</button>}

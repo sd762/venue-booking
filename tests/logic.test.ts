@@ -37,7 +37,7 @@ describe('重複日期', () => {
 });
 
 describe('試用模式', () => {
-  const details = { title: '測試', description: '', is_private: false, setup_minutes: 0, attendees: [] };
+  const details = { title: '測試', description: '', setup_minutes: 0, attendees: [] };
   const day = addDays(dateOf(Date.now()), 3);
   const slot = (start: string, end: string) => ({ start: toIso(day, start), end: toIso(day, end) });
 

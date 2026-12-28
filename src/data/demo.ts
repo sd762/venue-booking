@@ -32,7 +32,7 @@ function seed(): State {
   const sample = (room: number, start: string, end: string, title: string, who: string): Entry => ({
     id: crypto.randomUUID(), booking_id: crypto.randomUUID(), room_id: `room-${room}`, parent_id: null,
     kind: 'meeting', start_at: toIso(today, start), end_at: toIso(today, end), title, description: '',
-    organizer_name: who, organizer_email: 'sample@example.com', is_private: false, mine: false, status: 'confirmed',
+    organizer_name: who, organizer_email: 'sample@example.com', mine: false, status: 'confirmed',
     invited: false, attendees: [],
   });
   return {
@@ -94,7 +94,7 @@ export function createDemoApi(storage: Pick<Storage, 'getItem' | 'setItem'> | nu
     const base: Entry = {
       id, booking_id: bookingId, request_id: requestId, room_id: roomId, parent_id: null, kind: 'meeting',
       start_at: slot.start, end_at: slot.end, title: d.title.trim(), description: d.description.trim(),
-      organizer_name: ME.full_name, organizer_email: ME.email, is_private: d.is_private, mine: true, status: 'confirmed',
+      organizer_name: ME.full_name, organizer_email: ME.email, mine: true, status: 'confirmed',
       invited: false, attendees: cleanAttendees(d.attendees, ME.email),
     };
     place(draft, base);
@@ -122,7 +122,7 @@ export function createDemoApi(storage: Pick<Storage, 'getItem' | 'setItem'> | nu
       const setup = state.entries.find((s) => s.parent_id === e.id && s.status === 'confirmed');
       return {
         id: e.id, booking_id: e.booking_id!, room_id: e.room_id, start_at: e.start_at, end_at: e.end_at, status: e.status,
-        title: e.title!, description: e.description!, is_private: e.is_private,
+        title: e.title!, description: e.description!,
         setup_minutes: setup ? (Date.parse(setup.end_at) - Date.parse(setup.start_at)) / MINUTE : 0,
         series_size: state.entries.filter((s) => s.booking_id === e.booking_id && s.kind === 'meeting').length,
         attendees: e.attendees,
@@ -137,8 +137,8 @@ export function createDemoApi(storage: Pick<Storage, 'getItem' | 'setItem'> | nu
     records: async (from, to) => state.entries
       .filter((e) => e.kind === 'meeting' && Date.parse(e.start_at) >= Date.parse(from) && Date.parse(e.start_at) < Date.parse(to))
       .sort((a, b) => Date.parse(a.start_at) - Date.parse(b.start_at))
-      .map(({ id, room_id, start_at, end_at, status, title, organizer_name, organizer_email, is_private }) => ({
-        id, room_id, start_at, end_at, status, title, organizer_name, organizer_email, is_private, domain: organizer_email?.split('@')[1] ?? '',
+      .map(({ id, room_id, start_at, end_at, status, title, organizer_name, organizer_email }) => ({
+        id, room_id, start_at, end_at, status, title, organizer_name, organizer_email, domain: organizer_email?.split('@')[1] ?? '',
       })),
     announcements: async () => state.announcements
       .filter((a) => a.active && Date.parse(a.start_at) <= Date.now() && (!a.end_at || Date.parse(a.end_at) > Date.now()))
@@ -182,7 +182,7 @@ export function createDemoApi(storage: Pick<Storage, 'getItem' | 'setItem'> | nu
       placeMeeting(draft, id, entry.booking_id!, entry.request_id, roomId, slot, details);
       for (const e of draft.entries) {
         if (e.booking_id === entry.booking_id) {
-          Object.assign(e, { title: details.title.trim(), description: details.description.trim(), is_private: details.is_private, attendees: cleanAttendees(details.attendees, ME.email) });
+          Object.assign(e, { title: details.title.trim(), description: details.description.trim(), attendees: cleanAttendees(details.attendees, ME.email) });
         }
       }
       log(draft, 'booking.update', `${label(draft, entry.room_id)} ${formatSlot(entry.start_at, entry.end_at)} 改為 ${label(draft, roomId)} ${formatSlot(slot.start, slot.end)}`);
@@ -227,7 +227,7 @@ export function createDemoApi(storage: Pick<Storage, 'getItem' | 'setItem'> | nu
       place(draft, {
         id: crypto.randomUUID(), booking_id: null, room_id: roomId, parent_id: null, kind: 'blackout',
         start_at: slot.start, end_at: slot.end, title: reason.trim(), description: null, organizer_name: null,
-        organizer_email: null, is_private: false, mine: false, status: 'confirmed',
+        organizer_email: null, mine: false, status: 'confirmed',
         invited: false, attendees: [],
       });
       log(draft, 'blackout.add', `${label(draft, roomId)} ${formatSlot(slot.start, slot.end)}`);

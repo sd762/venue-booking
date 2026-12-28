@@ -93,9 +93,8 @@ function RoomRow({ room, items, now, today, loaded, projecting, onOpen }: {
   const current = items.find((o) => isNow(o, now));
   const later = items.filter((o) => Date.parse(o.start_at) > now);
   const next = later.find((o) => o.kind !== 'setup');
-  // 投放畫面是給所有人看的，不公開的內容一律遮住
-  const hidden = (o: Occurrence) => projecting && o.is_private;
-  const nameOf = (o: Occurrence) => (hidden(o) ? '已預約' : o.kind === 'setup' ? `場佈：${o.title ?? '已預約'}` : o.title ?? '已預約');
+  const nameOf = (o: Occurrence) => (o.kind === 'setup' ? `場佈：${o.title ?? '已預約'}` : o.title ?? '已預約');
+  const by = (o: Occurrence) => (o.organizer_name ? `，${o.organizer_name}` : '');
   const until = later[0] ? timeOf(later[0].start_at) : now < to ? '18:00' : '';
   const state = !loaded ? '讀取中…'
     : current ? `${current.kind === 'blackout' ? '停用' : '使用中'}至 ${timeOf(current.end_at)}`
@@ -106,14 +105,14 @@ function RoomRow({ room, items, now, today, loaded, projecting, onOpen }: {
       <div className="room-id"><i className="bar" /><h3>{room.name}</h3><span>{room.capacity} 人</span></div>
       <strong className="room-state">{state}</strong>
       <div className="room-next">
-        {current && <p><b>{nameOf(current)}</b> {timeOf(current.start_at)}－{timeOf(current.end_at)}{current.organizer_name && !hidden(current) && `，${current.organizer_name}`}</p>}
-        <p>{next ? <>{wait(Date.parse(next.start_at) - now)} <b>{nameOf(next)}</b> {timeOf(next.start_at)}－{timeOf(next.end_at)}</> : loaded && '今日已無後續預約'}</p>
+        {current && <p><b>{nameOf(current)}</b> {timeOf(current.start_at)}－{timeOf(current.end_at)}{by(current)}</p>}
+        <p>{next ? <>{wait(Date.parse(next.start_at) - now)} <b>{nameOf(next)}</b> {timeOf(next.start_at)}－{timeOf(next.end_at)}{by(next)}</> : loaded && '今日已無後續預約'}</p>
       </div>
       <button type="button" className="room-book" aria-label={`預約 ${roomLabel(room)}`} onClick={() => book({ roomId: room.id, ...defaultSlot(now, items) })}>預約</button>
       <div className="mini-track">
         {items.filter((o) => Date.parse(o.end_at) > from && Date.parse(o.start_at) < to).map((o) => {
           const left = place(Date.parse(o.start_at));
-          const label = `${timeOf(o.start_at)}–${timeOf(o.end_at)} ${nameOf(o)}`;
+          const label = `${timeOf(o.start_at)}–${timeOf(o.end_at)} ${nameOf(o)}${by(o)}`;
           return <button key={o.id} type="button" className={`${o.kind}${!projecting && (o.mine || o.invited) ? ' own' : ''}`} title={label} aria-label={label}
             style={{ left: `${left}%`, width: `${place(Date.parse(o.end_at)) - left}%` }} disabled={projecting} onClick={() => onOpen(o)} />;
         })}
