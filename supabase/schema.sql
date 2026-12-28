@@ -43,7 +43,8 @@ create table public.bookings (
   organizer_id uuid not null references public.profiles(id) on update cascade,
   title text not null check (length(trim(title)) between 1 and 200),
   description text not null default '' check (length(description) <= 2000),
-  is_private boolean not null default false,
+  -- 所有預約都公開，同仁才知道要找誰協調場地；欄位只為了相容既有函式而保留
+  is_private boolean not null default false constraint bookings_always_public check (not is_private),
   -- 受邀者信箱，小寫、不重複；主題與受邀者都屬於整個系列
   attendees text[] not null default '{}' check (cardinality(attendees) <= 100),
   created_at timestamptz not null default now()
@@ -223,7 +224,6 @@ begin
   return query select p.email, p.full_name from public.profiles p where p.active order by p.full_name, p.email;
 end $$;
 
--- 不公開的預約，除了主辦人、受邀者與管理員，其他人只看得到時段被占用
 create function public.list_occurrences(p_from timestamptz, p_to timestamptz)
 returns table (
   id uuid, booking_id uuid, room_id uuid, parent_id uuid, kind text,
@@ -237,21 +237,17 @@ begin
   if p_to - p_from > interval '800 days' then raise exception 'RANGE_TOO_LARGE'; end if;
   return query
   select o.id, o.booking_id, o.room_id, o.parent_id, o.kind, o.start_at, o.end_at,
-    case when o.kind = 'blackout' then o.blackout_reason when v.ok then b.title end,
-    case when v.ok then b.description end,
-    case when v.ok then p.full_name end,
-    case when v.ok then p.email end,
+    case when o.kind = 'blackout' then o.blackout_reason else b.title end,
+    b.description,
+    p.full_name,
+    p.email,
     coalesce(b.is_private, false),
     coalesce(b.organizer_id = u.id, false),
     coalesce(u.email = any(b.attendees), false),
-    case when v.ok then b.attendees else '{}'::text[] end
+    coalesce(b.attendees, '{}'::text[])
   from public.booking_occurrences o
   left join public.bookings b on b.id = o.booking_id
   left join public.profiles p on p.id = b.organizer_id
-  cross join lateral (
-    select b.id is not null and (not b.is_private or b.organizer_id = u.id
-      or u.email = any(b.attendees) or u.role = 'admin') as ok
-  ) v
   where o.status = 'confirmed' and o.start_at < p_to and o.end_at > p_from
   order by o.start_at;
 end $$;
@@ -327,7 +323,7 @@ begin
   return v_booking;
 end $$;
 
--- 主題、說明、是否公開、受邀者套用到整個系列；場地與時間只改這一場
+-- 主題、說明、受邀者套用到整個系列；場地與時間只改這一場
 -- 沒有傳 p_attendees 時保留原本的受邀者
 create function public.update_occurrence(
   p_id uuid, p_room_id uuid, p_start timestamptz, p_end timestamptz,
@@ -672,7 +668,7 @@ begin
   return n;
 end $$;
 
--- 空間分析與後台查詢用的會議紀錄，包含已取消；不公開的內容遮蔽規則與 list_occurrences 相同
+-- 空間分析與後台查詢用的會議紀錄，包含已取消
 create function public.list_records(p_from timestamptz, p_to timestamptz)
 returns table (
   id uuid, room_id uuid, start_at timestamptz, end_at timestamptz, status text, title text,
@@ -684,14 +680,11 @@ begin
   if p_to - p_from > interval '800 days' then raise exception 'RANGE_TOO_LARGE'; end if;
   return query
   select o.id, o.room_id, o.start_at, o.end_at, o.status,
-    case when v.ok then b.title end, case when v.ok then p.full_name end, case when v.ok then p.email end,
+    b.title, p.full_name, p.email,
     split_part(p.email, '@', 2), b.is_private
   from public.booking_occurrences o
   join public.bookings b on b.id = o.booking_id
   join public.profiles p on p.id = b.organizer_id
-  cross join lateral (
-    select not b.is_private or b.organizer_id = u.id or u.email = any(b.attendees) or u.role = 'admin' as ok
-  ) v
   where o.kind = 'meeting' and o.start_at < p_to and o.start_at >= p_from
   order by o.start_at;
 end $$;

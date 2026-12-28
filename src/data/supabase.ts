@@ -63,11 +63,11 @@ export function createSupabaseApi(url: string, key: string): Api {
     importContacts: (contacts, replace) => call('admin_import_contacts', { p_contacts: contacts, p_replace: replace }),
     createBooking: (requestId, roomId, d, slots) => call('create_booking', {
       p_request_id: requestId, p_room_id: roomId, p_title: d.title, p_description: d.description,
-      p_is_private: d.is_private, p_setup_minutes: d.setup_minutes, p_slots: slots, p_attendees: d.attendees,
+      p_is_private: false, p_setup_minutes: d.setup_minutes, p_slots: slots, p_attendees: d.attendees,
     }),
     updateOccurrence: (id, roomId, slot, d) => call('update_occurrence', {
       p_id: id, p_room_id: roomId, p_start: slot.start, p_end: slot.end, p_title: d.title,
-      p_description: d.description, p_is_private: d.is_private, p_setup_minutes: d.setup_minutes,
+      p_description: d.description, p_is_private: false, p_setup_minutes: d.setup_minutes,
       p_attendees: d.attendees,
     }),
     cancelOccurrence: (id, following) => call('cancel_occurrence', { p_id: id, p_following: following }),

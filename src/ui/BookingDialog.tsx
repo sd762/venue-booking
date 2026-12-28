@@ -23,7 +23,7 @@ export function BookingDialog({ draft, onClose }: { draft: BookingDraft; onClose
           <DetailFields f={f} focus />
           <TimeFields f={f} />
           {f.editing && f.seriesSize > 1 && (
-            <p className="hint wide">空間和時間只改這一場；主題、受邀者、說明和是否公開會套用到整個系列。</p>
+            <p className="hint wide">空間和時間只改這一場；主題、受邀者和說明會套用到整個系列。</p>
           )}
         </div>
         <footer className="dialog-foot">

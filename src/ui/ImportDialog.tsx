@@ -57,7 +57,7 @@ export function ImportDialog({ onClose }: { onClose(): void }) {
       let patch: Partial<Item>;
       try {
         await api.createBooking(item.request, item.room!.id, {
-          title: item.title, description: item.description, is_private: false, setup_minutes: 0, attendees: item.attendees,
+          title: item.title, description: item.description, setup_minutes: 0, attendees: item.attendees,
         }, [{ start: toIso(item.date, item.start), end: toIso(item.date, item.end) }]);
         patch = { result: 'saved' }; saved += 1;
       } catch (error) { patch = { result: 'failed', problem: explain(error) }; }

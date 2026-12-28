@@ -151,11 +151,17 @@ describe('預約', () => {
     await as(AMY, 'select release_occurrence($1)', [now.id]);
     await book(BEN, 1, 3);
   });
-  it('不公開的預約，別人只看得到時段', async () => {
-    await book(AMY, 1, 2, { priv: true });
-    expect((await occurrences(BEN))[0]).toMatchObject({ title: null, description: null, organizer_name: null, organizer_email: null, mine: false });
-    expect((await occurrences(AMY))[0]).toMatchObject({ title: '週會', mine: true });
-    expect((await occurrences(ADMIN))[0].title).toBe('週會');
+  it('所有同仁都看得到主題與預約人；舊畫面送出不公開會被拒絕', async () => {
+    await expect(book(AMY, 1, 2, { priv: true })).rejects.toThrow('bookings_always_public');
+    await book(AMY, 1, 2);
+    expect((await occurrences(BEN))[0]).toMatchObject({ title: '週會', description: '內容', organizer_email: 'amy@hok6.com.tw', mine: false });
+  });
+  it('升級後，先前不公開的預約也看得到主題與預約人', async () => {
+    await book(AMY, 1, 2);
+    await db.exec('alter table public.bookings drop constraint bookings_always_public; update public.bookings set is_private = true');
+    await db.exec(readFileSync(new URL('../supabase/upgrades/2026-12-28-public-bookings.sql', import.meta.url), 'utf8'));
+    expect((await occurrences(BEN))[0]).toMatchObject({ title: '週會', organizer_email: 'amy@hok6.com.tw', is_private: false });
+    await expect(as(OUTSIDER, 'select * from list_occurrences($1,$2)', [at(0), at(9)])).rejects.toThrow('NOT_REGISTERED');
   });
   it('停用時段內不能預約，移除後可以', async () => {
     await expect(as(AMY, 'select admin_add_blackout($1,$2,$3,$4)', [room, at(1), at(9), '維修'])).rejects.toThrow('ADMIN_ONLY');
@@ -169,12 +175,12 @@ describe('預約', () => {
 });
 
 describe('受邀者', () => {
-  it('整理信箱，受邀者看得到不公開的內容，其他人看不到名單', async () => {
-    await book(AMY, 1, 2, { priv: true, attendees: [' Ben@hok1.com.tw', 'ben@hok1.com.tw', 'amy@hok6.com.tw', 'guest@example.com'] });
+  it('整理信箱，並標示目前使用者是否受邀', async () => {
+    await book(AMY, 1, 2, { attendees: [' Ben@hok1.com.tw', 'ben@hok1.com.tw', 'amy@hok6.com.tw', 'guest@example.com'] });
     expect((await occurrences(BEN))[0]).toMatchObject({ title: '週會', invited: true, mine: false, attendees: ['ben@hok1.com.tw', 'guest@example.com'] });
     expect((await as(AMY, 'select * from list_my_bookings()'))[0].attendees).toHaveLength(2);
-    await book(ADMIN, 3, 4, { priv: true, attendees: ['guest@example.com'] });
-    expect((await occurrences(BEN))[1]).toMatchObject({ title: null, invited: false, attendees: [] });
+    await book(ADMIN, 3, 4, { attendees: ['guest@example.com'] });
+    expect((await occurrences(BEN))[1]).toMatchObject({ title: '週會', invited: false, attendees: ['guest@example.com'] });
   });
   it('信箱格式不對就不成立；修改時沒帶名單則保留原名單', async () => {
     await expect(book(AMY, 1, 2, { attendees: ['不是信箱'] })).rejects.toThrow('BAD_EMAIL');
@@ -231,14 +237,14 @@ describe('公告、管理辦法與通訊錄', () => {
 });
 
 describe('使用紀錄', () => {
-  it('包含已取消的會議，不公開的內容只給有權限的人', async () => {
-    await book(AMY, 1, 2, { priv: true, setup: 30 });
+  it('包含已取消的會議', async () => {
+    await book(AMY, 1, 2, { setup: 30 });
     await book(AMY, 5, 6);
     const [, , last] = await occurrences(AMY);
     await as(AMY, 'select cancel_occurrence($1,false)', [last.id]);
     const sql = 'select * from list_records($1,$2)';
     const rows = await as(BEN, sql, [at(-1), at(9)]);
-    expect(rows.map((r) => [r.status, r.title, r.domain])).toEqual([['confirmed', null, 'hok6.com.tw'], ['cancelled', '週會', 'hok6.com.tw']]);
+    expect(rows.map((r) => [r.status, r.title, r.domain])).toEqual([['confirmed', '週會', 'hok6.com.tw'], ['cancelled', '週會', 'hok6.com.tw']]);
     expect((await as(ADMIN, sql, [at(-1), at(9)]))[0].organizer_email).toBe('amy@hok6.com.tw');
   });
 });
@@ -328,7 +334,7 @@ describe('通知信', () => {
   });
 
   it('只有連線碼正確才領得到信，一般使用者不能領', async () => {
-    await book(AMY, 1, 2, { attendees: ['ben@hok1.com.tw'], priv: true });
+    await book(AMY, 1, 2, { attendees: ['ben@hok1.com.tw'] });
     await expect(anon('select * from mail_claim($1)', ['wrong'])).rejects.toThrow('NOT_ALLOWED');
     await expect(anon('select * from mail_outbox')).rejects.toThrow('permission denied');
     await expect(as(AMY, 'select * from mail_claim($1)', [KEY])).rejects.toThrow('permission denied');

@@ -182,7 +182,7 @@ function Bookings() {
         {list.slice(current * 50, (current + 1) * 50).map((r) => (
           <li key={r.id}>
             <div className="grow">
-              <h2>{r.title}{r.is_private && <span className="tag">不公開</span>}{stateOf(r) !== 'active' && <span className="tag">{stateOf(r) === 'past' ? '已結束' : '已取消'}</span>}</h2>
+              <h2>{r.title}{stateOf(r) !== 'active' && <span className="tag">{stateOf(r) === 'past' ? '已結束' : '已取消'}</span>}</h2>
               <p>{formatSlot(r.start_at, r.end_at)}　{roomName(rooms, r.room_id)}　{r.organizer_name}（{r.organizer_email}）</p>
             </div>
             {stateOf(r) === 'active' && <div className="actions"><button type="button" className="danger-text" onClick={() => setRemoving(r)}>取消</button></div>}

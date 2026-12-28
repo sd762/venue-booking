@@ -7,9 +7,10 @@ import { defaultSlot } from '../ui/slots';
 
 function stateOf(items: Occurrence[], now: number): { tone: 'free' | 'soon' | 'busy'; text: string } {
   const current = items.find((o) => Date.parse(o.start_at) <= now && Date.parse(o.end_at) > now);
-  if (current) return { tone: 'busy', text: `${current.kind === 'blackout' ? '停用' : '使用中'}至 ${timeOf(current.end_at)}` };
+  const by = (o: Occurrence) => (o.organizer_name ? `，${o.organizer_name}` : '');
+  if (current) return { tone: 'busy', text: `${current.kind === 'blackout' ? '停用' : '使用中'}至 ${timeOf(current.end_at)}${by(current)}` };
   const next = items.find((o) => Date.parse(o.start_at) > now);
-  if (next && Date.parse(next.start_at) - now <= 60 * MINUTE) return { tone: 'soon', text: `${timeOf(next.start_at)} 有會議` };
+  if (next && Date.parse(next.start_at) - now <= 60 * MINUTE) return { tone: 'soon', text: `${timeOf(next.start_at)} 有會議${by(next)}` };
   return { tone: 'free', text: next ? `空閒至 ${timeOf(next.start_at)}` : '今日皆可預約' };
 }
 

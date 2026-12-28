@@ -108,7 +108,7 @@ export function DetailFields({ f, focus }: { f: BookingForm; focus?: boolean }) 
   const { form, set } = f;
   return (
     <>
-      <label className="wide">會議主題
+      <label className="wide">會議主題（所有同仁都看得到）
         <input value={form.title} maxLength={200} required autoFocus={focus} placeholder="例如：專案週會" onChange={(e) => set({ title: e.target.value })} />
       </label>
       <AttendeeField value={form.attendees} onChange={(attendees) => set({ attendees })} />
@@ -117,10 +117,6 @@ export function DetailFields({ f, focus }: { f: BookingForm; focus?: boolean }) 
       )}
       <label className="wide">備註說明（選填）
         <textarea rows={2} maxLength={2000} placeholder="會議說明或備註" value={form.description} onChange={(e) => set({ description: e.target.value })} />
-      </label>
-      <label className="check wide">
-        <input type="checkbox" checked={form.isPrivate} onChange={(e) => set({ isPrivate: e.target.checked })} />
-        <span>不公開主題<small>除了受邀者，其他同仁只會看到「已預約」</small></span>
       </label>
     </>
   );

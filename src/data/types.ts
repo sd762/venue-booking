@@ -8,19 +8,18 @@ export interface Room {
 export interface Occurrence {
   id: string; booking_id: string | null; room_id: string; parent_id: string | null;
   kind: 'meeting' | 'setup' | 'blackout'; start_at: string; end_at: string;
-  /** null 代表不公開的預約 */
   title: string | null; description: string | null;
   organizer_name: string | null; organizer_email: string | null;
-  is_private: boolean; mine: boolean;
+  mine: boolean;
   /** 目前使用者在受邀名單內 */
   invited: boolean;
-  /** 受邀者信箱；沒有權限看內容時是空陣列 */
+  /** 受邀者信箱 */
   attendees: string[];
 }
 
 export interface MyBooking {
   id: string; booking_id: string; room_id: string; start_at: string; end_at: string;
-  status: 'confirmed' | 'cancelled'; title: string; description: string; is_private: boolean;
+  status: 'confirmed' | 'cancelled'; title: string; description: string;
   setup_minutes: number; series_size: number; attendees: string[];
 }
 
@@ -36,17 +35,17 @@ export interface AnnouncementRow {
   must_read: boolean; active: boolean; start_at: string; end_at: string | null;
 }
 export interface Announcement extends Omit<AnnouncementRow, 'active'> { is_read: boolean }
-/** 會議紀錄，包含已取消；null 代表不公開 */
+/** 會議紀錄，包含已取消 */
 export interface BookingRecord {
   id: string; room_id: string; start_at: string; end_at: string; status: 'confirmed' | 'cancelled';
   title: string | null; organizer_name: string | null; organizer_email: string | null;
-  domain: string; is_private: boolean;
+  domain: string;
 }
 export interface UserRow { id: string; email: string; full_name: string; role: 'user' | 'admin'; active: boolean }
 export interface AuditRow { id: number; actor: string; action: string; summary: string; created_at: string }
 
 export interface Slot { start: string; end: string }
-export interface BookingDetails { title: string; description: string; is_private: boolean; setup_minutes: number; attendees: string[] }
+export interface BookingDetails { title: string; description: string; setup_minutes: number; attendees: string[] }
 
 export interface Api {
   readonly demo: boolean;

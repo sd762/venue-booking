@@ -41,7 +41,7 @@ export function BookingActions({ booking, onDone }: { booking: MyBooking; onDone
         book({
           occurrenceId: booking.id, seriesSize: booking.series_size, roomId: booking.room_id, date: dateOf(booking.start_at),
           start: timeOf(booking.start_at), end: timeOf(booking.end_at), title: booking.title, description: booking.description,
-          isPrivate: booking.is_private, setupMinutes: booking.setup_minutes, attendees: booking.attendees,
+          setupMinutes: booking.setup_minutes, attendees: booking.attendees,
         });
       }}>編輯</button>
       {booking.attendees.length > 0 && (
