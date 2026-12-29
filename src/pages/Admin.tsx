@@ -6,7 +6,7 @@ import { PageHead } from '../ui/PageHead';
 import { roomLabel, roomName, useAction, useApp, useLoad } from '../ui/context';
 import { Confirm, Dialog } from '../ui/Dialog';
 
-const TABS = { rooms: '場地', blackouts: '停用時段', bookings: '所有預約', notices: '公告', policy: '管理辦法', contacts: '通訊錄', mail: '通知信', users: '使用者', audit: '操作紀錄' };
+const TABS = { rooms: '場地', blackouts: '停用時段', bookings: '所有預約', notices: '公告', policy: '管理辦法', contacts: '通訊錄', mail: '通知信與日曆', users: '使用者', audit: '操作紀錄' };
 
 export function Admin() {
   const [tab, setTab] = useState<keyof typeof TABS>('rooms');
@@ -236,7 +236,7 @@ function Users() {
 const ACTIONS: Record<string, string> = {
   'booking.create': '建立預約', 'booking.update': '修改預約', 'booking.cancel': '取消預約', 'booking.release': '提前結束',
   'room.save': '儲存場地', 'blackout.add': '停用場地', 'blackout.remove': '恢復開放', 'user.save': '變更使用者',
-  'announcement.save': '儲存公告', 'announcement.delete': '刪除公告', 'page.save': '修改管理辦法', 'contacts.import': '匯入通訊錄', 'mail.save': '通知信設定',
+  'announcement.save': '儲存公告', 'announcement.delete': '刪除公告', 'page.save': '修改管理辦法', 'contacts.import': '匯入通訊錄', 'mail.save': '通知信設定', 'calendar.save': '日曆同步設定',
 };
 
 function Audit() {

@@ -19,7 +19,7 @@ const HALF_HOUR = 30 * MINUTE;
 const STEPS = ['選擇空間', '預約時間', '會議資訊'];
 
 export function Wizard() {
-  const { api, rooms, people, mailing } = useApp();
+  const { api, rooms, people, mailing, syncing } = useApp();
   const [importing, setImporting] = useState(false);
   const history = useLoad(() => api.myBookings(), []);
   const [draft] = useState(() => ({ roomId: '', ...defaultSlot(Math.ceil(Date.now() / HALF_HOUR) * HALF_HOUR, []) }));
@@ -82,7 +82,7 @@ export function Wizard() {
               </>
             )}
             {step === 1 && <><h2>選擇預約時間</h2><p className="hint">{room?.usage_note || '任何空檔都可以預約，不限時長。'}</p><div className="form"><TimeFields f={f} /></div></>}
-            {step === 2 && <><h2>填寫會議資訊</h2><p className="hint">{mailing ? '完成後系統會寄通知信給您和與會人員。' : '有邀請人員時，完成後再選擇用 Google 日曆或 Gmail 寄出邀請。'}</p><div className="form"><DetailFields f={f} focus />
+            {step === 2 && <><h2>填寫會議資訊</h2><p className="hint">{syncing ? `完成後會自動加入您和與會人員的 Google 日曆${mailing ? '，並寄出通知信' : ''}。` : mailing ? '完成後系統會寄通知信給您和與會人員。' : '有邀請人員時，完成後再選擇用 Google 日曆或 Gmail 寄出邀請。'}</p><div className="form"><DetailFields f={f} focus />
               {companions.length > 0 && <div className="habits wide"><span>常邀請的人</span>{companions.map((email) => <button key={email} type="button" className="pill" onClick={() => f.set({ attendees: [...form.attendees, email] })}>＋ {people.find((p) => p.email === email)?.full_name || email}</button>)}</div>}
             </div></>}
           </div>

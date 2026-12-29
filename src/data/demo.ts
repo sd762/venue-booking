@@ -148,8 +148,11 @@ export function createDemoApi(storage: Pick<Storage, 'getItem' | 'setItem'> | nu
     policy: async () => state.policy,
     // 試用模式不會寄信
     mailing: async () => false,
+    syncing: async () => false,
     mailStatus: async () => ({ connected: false, enabled: false, last_seen_at: null, mails: [] }),
     saveMail: async () => fail('MAIL_DEMO'),
+    calendarStatus: async () => ({ enabled: false, last_seen_at: null, synced: 0, pending: 0, problems: [] }),
+    saveCalendar: async () => fail('MAIL_DEMO'),
     allAnnouncements: async () => state.announcements,
     saveAnnouncement: (item) => commit((draft) => {
       if (item.end_at && Date.parse(item.end_at) <= Date.parse(item.start_at)) fail('announcements_valid_period');

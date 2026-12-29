@@ -373,6 +373,82 @@ describe('通知信', () => {
   });
 });
 
+describe('同步 Google 日曆', () => {
+  const KEY = 'test-key';
+  const anon = (sql: string, params: unknown[] = []) => db.transaction(async (tx: Transaction) => {
+    await tx.exec('set local role anon');
+    return (await tx.query<Row>(sql, params)).rows;
+  });
+  const claim = () => anon('select * from calendar_claim($1)', [KEY]);
+  const done = (r: Row, error = '') => anon('select calendar_done($1,$2,$3,$4)', [KEY, r.id, r.version, error]);
+  const drain = async () => { const rows = await claim(); for (const r of rows) await done(r); return rows; };
+  const enable = (on: boolean) => as(ADMIN, 'select admin_save_calendar($1)', [on]);
+  beforeEach(async () => {
+    await db.exec('delete from public.calendar_sync; delete from public.mail_outbox');
+    await as(ADMIN, `select admin_save_mail(encode(sha256(convert_to($1,'UTF8')),'hex'), true)`, [KEY]);
+    await claim();
+    await enable(true);
+  });
+
+  it('同步程式沒有回應時不能啟用；停用時不同步新預約', async () => {
+    await enable(false);
+    await book(AMY, 1, 2);
+    await enable(true);
+    expect(await claim()).toHaveLength(0);
+    await db.exec('update public.mail_settings set calendar_seen_at = null');
+    await expect(enable(true)).rejects.toThrow('CALENDAR_NOT_CONNECTED');
+    expect((await as(AMY, 'select calendar_active() a'))[0].a).toBe(false);
+  });
+  it('一般使用者不能領取或設定', async () => {
+    await expect(anon('select * from calendar_claim($1)', ['wrong'])).rejects.toThrow('NOT_ALLOWED');
+    await expect(as(AMY, 'select * from calendar_claim($1)', [KEY])).rejects.toThrow('permission denied');
+    await expect(as(AMY, 'select admin_save_calendar(true)')).rejects.toThrow('ADMIN_ONLY');
+    await expect(as(AMY, 'select admin_calendar_status()')).rejects.toThrow('ADMIN_ONLY');
+    await expect(as(AMY, 'select * from public.calendar_sync')).rejects.toThrow('permission denied');
+  });
+  it('新預約、改時間、改主題、提前結束與取消都會同步，場佈不會', async () => {
+    await book(AMY, 0, 3, { setup: 30, attendees: ['ben@hok1.com.tw'], more: [[25, 26]] });
+    const [mail] = await anon('select * from mail_claim($1)', [KEY]);
+    expect(mail.payload).toMatchObject({ calendar: true, series: 2 });
+    const first = await drain();
+    expect(first).toHaveLength(2);
+    expect(first[0].payload).toMatchObject({ cancelled: false, series: 2, title: '週會', organizer: { email: 'amy@hok6.com.tw' }, attendees: [{ email: 'ben@hok1.com.tw' }] });
+    expect(await claim()).toHaveLength(0);
+    const [now, later] = await as(AMY, 'select * from list_my_bookings() order by start_at');
+    const update = (title: string, start: number) => as(AMY, 'select update_occurrence($1,$2,$3,$4,$5,$6,false,0)', [later.id, room, at(start), at(start + 1), title, '內容']);
+    await update('週會', 25);
+    expect(await claim()).toHaveLength(0);
+    await update('週會', 27);
+    expect((await drain()).map((r) => r.id)).toEqual([later.id]);
+    await update('改名', 27);
+    expect((await drain()).map((r) => r.payload.title)).toEqual(['改名', '改名']);
+    await as(AMY, 'select release_occurrence($1)', [now.id]);
+    expect((await drain()).map((r) => r.id)).toEqual([now.id]);
+    await as(AMY, 'select cancel_occurrence($1,false)', [later.id]);
+    expect((await drain()).map((r) => [r.id, r.payload.cancelled])).toEqual([[later.id, true]]);
+  });
+  it('同步途中又改時間會再同步一次；失敗會留下原因並稍後重試', async () => {
+    await book(AMY, 1, 2);
+    const [r] = await claim();
+    await as(AMY, 'select update_occurrence($1,$2,$3,$4,$5,$6,false,0)', [r.id, room, at(4), at(5), '週會', '內容']);
+    await done(r);
+    const [again] = await claim();
+    expect(again.version).toBe(2);
+    await done(again, '額度用完');
+    expect(await claim()).toHaveLength(0);
+    expect((await as(ADMIN, 'select admin_calendar_status() s'))[0].s).toMatchObject({ enabled: true, pending: 1, problems: [{ title: '週會', error: '額度用完' }] });
+    await db.exec(`update public.calendar_sync set claimed_at = now() - interval '6 minutes'`);
+    expect(await claim()).toHaveLength(1);
+  });
+  it('升級檔與完整的資料庫定義一致', () => {
+    const read = (f: string) => readFileSync(new URL(`../supabase/${f}`, import.meta.url), 'utf8');
+    const schema = read('schema.sql');
+    const functions = read('upgrades/2026-12-29-calendar.sql').match(/create (?:or replace )?function[\s\S]*?\nend \$\$;/g)!;
+    expect(functions).toHaveLength(7);
+    for (const f of functions) expect(schema).toContain(f.replace('or replace ', ''));
+  });
+});
+
 // Supabase 的 API 連線會拒絕沒有 WHERE 的 UPDATE 與 DELETE，PGlite 不會，所以直接檢查原始碼
 it('資料庫函式的 UPDATE 與 DELETE 都有 WHERE', () => {
   const sql = readFileSync(new URL('../supabase/schema.sql', import.meta.url), 'utf8').replace(/--.*/g, '');

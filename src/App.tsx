@@ -50,6 +50,7 @@ export function App({ api }: { api: Api }) {
   const [booking, setBooking] = useState<BookingDraft | null>(null);
   const [invitation, setInvitation] = useState<Invitation | null>(null);
   const [mailing, setMailing] = useState(false);
+  const [syncing, setSyncing] = useState(false);
   const [notices, setNotices] = useState<Announcement[]>([]);
   const [panel, setPanel] = useState<'notices' | 'policy' | 'look' | 'more' | 'tour' | null>(null);
   const [saved, setLook] = usePref<Look>('look', DEFAULT_LOOK, isLook);
@@ -71,6 +72,7 @@ export function App({ api }: { api: Api }) {
     // 名單只用來挑選與顯示姓名，讀不到時仍可直接輸入信箱
     api.people().then(setPeople, () => {});
     api.mailing().then(setMailing, () => setMailing(false));
+    api.syncing().then(setSyncing, () => setSyncing(false));
     api.announcements().then(setNotices, () => {});
   }, [api, me, version]);
   useEffect(() => { Object.assign(document.documentElement.dataset, look); }, [look]);
@@ -110,8 +112,8 @@ export function App({ api }: { api: Api }) {
   }, [toast]);
 
   const state = useMemo<AppState | null>(
-    () => (me && rooms ? { api, me, rooms, people, mailing, version, refresh, notify, book: setBooking, invite: setInvitation } : null),
-    [api, me, rooms, people, mailing, version, refresh, notify],
+    () => (me && rooms ? { api, me, rooms, people, mailing, syncing, version, refresh, notify, book: setBooking, invite: setInvitation } : null),
+    [api, me, rooms, people, mailing, syncing, version, refresh, notify],
   );
 
   if (me === null) {
