@@ -14,6 +14,8 @@ const CALENDAR_API = 'https://www.googleapis.com/calendar/v3/';
 
 /** 第一次使用或更新權限後執行：產生連線碼、建立日曆、設定每分鐘執行，並在紀錄中顯示要貼到管理中心的驗證碼。 */
 function setup() {
+  // 授權時漏勾權限的話，這裡會再跳出授權畫面
+  ScriptApp.requireAllScopes(ScriptApp.AuthMode.FULL);
   const store = PropertiesService.getScriptProperties();
   if (!store.getProperty('KEY')) store.setProperty('KEY', Utilities.getUuid() + Utilities.getUuid());
   if (!store.getProperty('CALENDAR')) {
