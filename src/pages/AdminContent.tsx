@@ -174,6 +174,33 @@ export function Contacts() {
   );
 }
 
+function CalendarSync() {
+  const { api } = useApp();
+  const { busy, run } = useAction();
+  const { data, error } = useLoad(() => api.calendarStatus(), []);
+  const online = Boolean(data?.last_seen_at) && Date.now() - Date.parse(data!.last_seen_at!) < 15 * 60_000;
+  return (
+    <>
+      <div className="section-head"><h2>Google 日曆同步</h2>
+        {data && (data.enabled || online) && <button type="button" disabled={busy} onClick={() => void run(() => api.saveCalendar(!data.enabled), data.enabled ? '已停止同步' : '已開始同步')}>{data.enabled ? '停止同步' : '開始同步'}</button>}
+      </div>
+      {error && <p className="problem">{error}</p>}
+      {data && (
+        <p className={!data.enabled || online ? 'hint' : 'problem'}>
+          {!data.enabled ? '沒有啟用，新的預約不會自動加入 Google 日曆。'
+            : online ? `運作正常，已同步 ${data.synced} 場${data.pending ? `，${data.pending} 場等待同步` : ''}。`
+              : '同步程式沒有回應，請確認 Google Apps Script 的授權和觸發條件。'}
+        </p>
+      )}
+      {data && data.problems.length > 0 && (
+        <ul className="list">{data.problems.map((p) => (
+          <li key={p.id}><div className="grow"><h2>{p.title || '已刪除的場次'}</h2>{p.start_at && <p>{formatMoment(p.start_at)}</p>}<p className="problem">{p.error}</p></div><span className="status busy">還沒同步</span></li>
+        ))}</ul>
+      )}
+    </>
+  );
+}
+
 const MAIL_KINDS = { created: '預約成立', updated: '預約變更', cancelled: '預約取消', removed: '移除與會者' };
 
 export function Mail() {
@@ -203,6 +230,7 @@ export function Mail() {
               <button type="submit" className="primary" disabled={busy || !hash.trim()}>儲存並開始寄信</button>
             </form>
           </details>
+          <CalendarSync />
           <div className="section-head"><h2>最近的信件</h2></div>
           {data.mails.length === 0 && <p className="empty">還沒有寄過信。</p>}
           <ul className="list">

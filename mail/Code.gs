@@ -1,17 +1,28 @@
 /**
  * 場地預約系統的寄信程式（Google Apps Script）。
  * 用哪個 Google 帳號授權，信就從哪個信箱寄出。每分鐘向資料庫領取待寄的通知信。
- * 只能寄信，不能讀取信箱內容。設定方式見 README 的「自動通知信」。
+ * 同時把預約同步到 Google 日曆：活動建立在這個帳號下獨立的「場地預約」日曆，並邀請預約人與與會者。
+ * 只能寄信，不能讀取信箱內容；日曆權限只及於這支程式自己建立的日曆，看不到任何人原有的日曆。
+ * 設定方式見 README 的「自動通知信與日曆同步」。
  */
 const API = 'https://hnyntdbucbdmljhhcoyf.supabase.co/rest/v1/rpc/';
 const API_KEY = 'sb_publishable_fguxNw0sZ4s82ztTm-Z2Kg_FteYG1sS';
 const SITE = 'https://sd762.github.io/venue-booking/';
 const SENDER = 'HOK Rooms';
+const CALENDAR_NAME = '場地預約';
+const CALENDAR_API = 'https://www.googleapis.com/calendar/v3/';
 
-/** 第一次使用時執行：產生連線碼、設定每分鐘執行，並在紀錄中顯示要貼到管理中心的驗證碼。 */
+/** 第一次使用或更新權限後執行：產生連線碼、建立日曆、設定每分鐘執行，並在紀錄中顯示要貼到管理中心的驗證碼。 */
 function setup() {
+  // 授權時漏勾權限的話，這裡會再跳出授權畫面
+  ScriptApp.requireAllScopes(ScriptApp.AuthMode.FULL);
   const store = PropertiesService.getScriptProperties();
   if (!store.getProperty('KEY')) store.setProperty('KEY', Utilities.getUuid() + Utilities.getUuid());
+  if (!store.getProperty('CALENDAR')) {
+    const made = calendarCall('post', 'calendars', { summary: CALENDAR_NAME, timeZone: 'Asia/Taipei', description: '由場地預約系統自動維護，請勿手動修改。' });
+    if (made.code >= 300) throw new Error('無法建立日曆：' + made.text);
+    store.setProperty('CALENDAR', JSON.parse(made.text).id);
+  }
   ScriptApp.getProjectTriggers().forEach((t) => ScriptApp.deleteTrigger(t));
   ScriptApp.newTrigger('sendPending').timeBased().everyMinutes(1).create();
   const hash = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, store.getProperty('KEY'), Utilities.Charset.UTF_8)
@@ -47,6 +58,7 @@ function sendPending() {
       }
       call('mail_done', { p_key: key, p_id: item.id, p_error: error });
     });
+    syncCalendar(key);
   } finally {
     lock.releaseLock();
   }
@@ -58,6 +70,75 @@ function call(name, body) {
     payload: JSON.stringify(body), muteHttpExceptions: true,
   });
   return { ok: response.getResponseCode() < 300, text: response.getContentText() };
+}
+
+/** 把有變動的場次同步到日曆；失敗的由資料庫安排稍後重試 */
+function syncCalendar(key) {
+  const calendar = PropertiesService.getScriptProperties().getProperty('CALENDAR');
+  if (!calendar) return;
+  const claimed = call('calendar_claim', { p_key: key, p_limit: 20 });
+  if (!claimed.ok) {
+    console.warn('日曆領取失敗：' + claimed.text);
+    return;
+  }
+  JSON.parse(claimed.text).forEach((item) => {
+    let error = '';
+    try {
+      syncEvent(calendar, item, calendarCall);
+    } catch (e) {
+      error = String((e && e.message) || e);
+    }
+    call('calendar_done', { p_key: key, p_id: item.id, p_version: item.version, p_error: error });
+  });
+}
+
+/** 活動編號由場次編號決定，重試也不會建立兩份。request 可替換，方便測試 */
+function syncEvent(calendar, item, request) {
+  const p = item.payload;
+  const id = 'vb' + item.id.replace(/-/g, '');
+  const events = `calendars/${encodeURIComponent(calendar)}/events`;
+  // 沒有使用 Google 日曆的人由 Google 寄邀請；重複預約場次多，改由通知信附上行事曆檔
+  const query = `?sendUpdates=${p && p.series > 1 ? 'none' : 'externalOnly'}`;
+  const check = (r, ...allowed) => {
+    if (r.code >= 300 && !allowed.includes(r.code)) throw new Error(`Google 日曆 ${r.code}：${r.text.slice(0, 300)}`);
+    return r;
+  };
+  if (!p || p.cancelled) {
+    check(request('delete', `${events}/${id}${query}`), 404, 410);
+    return;
+  }
+  const found = check(request('get', `${events}/${id}`), 404);
+  if (found.code === 404) check(request('post', `${events}${query}`, { id, ...eventOf(p, []) }));
+  else check(request('patch', `${events}/${id}${query}`, eventOf(p, JSON.parse(found.text).attendees || [])));
+}
+
+/** 預約人直接算已接受；其他人已經回覆過的保留原本的回覆 */
+function eventOf(p, current) {
+  const guest = (person, status) => {
+    const old = current.find((a) => a.email.toLowerCase() === person.email);
+    return {
+      email: person.email, ...(person.name ? { displayName: person.name } : {}),
+      responseStatus: (old && old.responseStatus) || status, ...(old && old.comment ? { comment: old.comment } : {}),
+    };
+  };
+  return {
+    status: 'confirmed',
+    summary: p.title,
+    location: p.room,
+    description: [`預約人：${p.organizer.name}（${p.organizer.email}）`, p.description, `要修改或取消，請到場地預約系統：${SITE}`].filter(Boolean).join('\n\n'),
+    start: { dateTime: new Date(p.start).toISOString(), timeZone: 'Asia/Taipei' },
+    end: { dateTime: new Date(p.end).toISOString(), timeZone: 'Asia/Taipei' },
+    attendees: [guest(p.organizer, 'accepted'), ...p.attendees.map((a) => guest(a, 'needsAction'))],
+    guestsCanInviteOthers: false,
+  };
+}
+
+function calendarCall(method, path, body) {
+  const response = UrlFetchApp.fetch(CALENDAR_API + path, {
+    method, headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }, muteHttpExceptions: true,
+    ...(body ? { contentType: 'application/json', payload: JSON.stringify(body) } : {}),
+  });
+  return { code: response.getResponseCode(), text: response.getContentText() };
 }
 
 const KINDS = {
@@ -88,8 +169,12 @@ function buildMail(kind, p) {
     ...(active && p.description ? [['說明', p.description]] : []),
     ...(p.note ? [[kind === 'updated' ? '原本時間' : '備註', p.note]] : []),
   ];
-  const calendar = active && single ? calendarLink(p, slots[0], title) : '';
-  const hint = active ? '附件是行事曆檔，可以加入您的日曆。' : '如果您曾把這場會議加入日曆，請自行刪除。';
+  const calendar = active && single && !p.calendar ? calendarLink(p, slots[0], title) : '';
+  // 已自動同步時，附件只留給沒有使用 Google 日曆的人；只有一場的由 Google 直接寄邀請給他們
+  const attach = active && (!p.calendar || p.series > 1);
+  const synced = { created: '會議會自動加入您的 Google 日曆，不需要自己新增。', updated: 'Google 日曆上的活動會自動更新。' };
+  const hint = !p.calendar ? (active ? '附件是行事曆檔，可以加入您的日曆。' : '如果您曾把這場會議加入日曆，請自行刪除。')
+    : active ? synced[kind] + (attach ? '使用其他日曆的人，可以開啟附件加入。' : '') : 'Google 日曆上的活動會自動移除。';
   const footer = '此為場地預約系統自動發送的通知信。直接回覆會寄給主辦人。';
   const td = 'padding:7px 0;font-size:14px;line-height:1.7;vertical-align:top;';
   const html = `<div style="background:#f1f5f7;padding:24px 12px;font-family:'Noto Sans TC','Microsoft JhengHei',Arial,sans-serif;color:#172b3a">
@@ -109,7 +194,7 @@ ${calendar ? `<p style="margin:18px 0 0"><a href="${esc(calendar)}" style="displ
     subject, html, text,
     to: kind === 'removed' ? people : p.organizer.email,
     cc: kind === 'removed' ? '' : people,
-    ics: active ? icsOf(p, slots, title) : '',
+    ics: attach ? icsOf(p, slots, title) : '',
   };
 }
 

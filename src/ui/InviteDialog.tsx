@@ -8,7 +8,7 @@ export interface Invitation { events: CalendarEvent[]; updated: boolean }
 
 /** 預約成立後，帶使用者寄出邀請；本系統不會自己寄信，所以要說清楚還沒寄出 */
 export function InviteDialog({ invitation, onClose }: { invitation: Invitation; onClose(): void }) {
-  const { api, me, mailing, notify } = useApp();
+  const { api, me, mailing, syncing, notify } = useApp();
   const { events, updated } = invitation;
   const [opened, setOpened] = useState<Set<number>>(new Set());
   const { title, place, attendees } = events[0];
@@ -18,12 +18,13 @@ export function InviteDialog({ invitation, onClose }: { invitation: Invitation; 
   const copy = () => navigator.clipboard.writeText(text).then(
     () => notify('已複製，可以貼到 LINE 或信件'), () => notify('無法複製，請直接選取文字', 'error'));
   return (
-    <Dialog note={mailing ? title : updated ? '預約已更新' : '預約成功'} title={mailing ? '另外通知與會人員' : '邀請還沒寄出，請選擇寄送方式'} onClose={onClose}>
+    <Dialog note={mailing ? title : updated ? '預約已更新' : '預約成功'} title={mailing || syncing ? '另外通知與會人員' : '邀請還沒寄出，請選擇寄送方式'} onClose={onClose}>
       <div className="dialog-body">
-        <p>{mailing ? '預約成立、變更和取消時，系統都會自動寄通知信。需要再通知一次時，可以用以下方式。'
+        <p>{syncing ? '與會人員的 Google 日曆會自動加入這場會議。需要另外通知時，可以用以下方式。' : mailing ? '預約成立、變更和取消時，系統都會自動寄通知信。需要再通知一次時，可以用以下方式。'
           : `場地已經訂好了：${title}，${place}。以下方式擇一，就能通知 ${attendees.length} 位與會人員。`}</p>
-        {updated && <p className="hint">之前用 Google 日曆寄過邀請的話，請直接在 Google 日曆修改原本的活動，與會者才不會收到兩份。</p>}
-        <section className="send-way">
+        {updated && !syncing && <p className="hint">之前用 Google 日曆寄過邀請的話，請直接在 Google 日曆修改原本的活動，與會者才不會收到兩份。</p>}
+        {/* 已自動同步時再手動建立，日曆上會出現兩份 */}
+        {!syncing && <section className="send-way">
           <h3>用 Google 日曆邀請</h3>
           <p className="hint">開啟後按「儲存」，再按「傳送」才會寄出。對方會收到信，活動也會加進雙方的日曆。Google 不會寄信給您自己，在您的日曆看得到這場活動，就表示已建立。</p>
           <ul className="invites">
@@ -35,7 +36,7 @@ export function InviteDialog({ invitation, onClose }: { invitation: Invitation; 
               </li>
             ))}
           </ul>
-        </section>
+        </section>}
         <section className="send-way">
           <h3>用 Gmail 寄信，自己也收到一份</h3>
           <p className="hint">收件人、時間、地點都已填好，副本是您自己。開啟後按「傳送」才會寄出。</p>

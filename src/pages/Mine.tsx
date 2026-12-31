@@ -14,7 +14,7 @@ type Tab = keyof typeof TABS;
 const PAGE = 20;
 
 export function Mine() {
-  const { api, rooms, book } = useApp();
+  const { api, rooms, book, syncing } = useApp();
   const now = useNow();
   const today = dateOf(now);
   const { data, error } = useLoad(async () => {
@@ -136,7 +136,7 @@ export function Mine() {
       {confirming && (
         <Confirm title={`取消 ${cancellable.length} 場預約？`} action="取消預約" busy={busy} onClose={() => setConfirming(false)} onConfirm={() => void cancelPicked()}>
           <ul className="plain">{cancellable.map((b) => <li key={b.id}>{b.title}，{place(b.room_id)}，{formatSlot(b.start_at, b.end_at)}</li>)}</ul>
-          <p>時段會立即釋出，取消後無法復原。{cancellable.some((b) => b.attendees.length) && '已寄出的 Google 邀請要到 Google 日曆另外刪除。'}</p>
+          <p>時段會立即釋出，取消後無法復原。{syncing ? '自動加入 Google 日曆的活動會一併移除。' : cancellable.some((b) => b.attendees.length) && '已寄出的 Google 邀請要到 Google 日曆另外刪除。'}</p>
         </Confirm>
       )}
       {detail && <OccurrenceDetail item={detail} onClose={() => setDetail(null)} />}

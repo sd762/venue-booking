@@ -8,6 +8,8 @@ export interface AppState {
   api: Api; me: Me; rooms: Room[]; people: Person[];
   /** 系統會自動寄出通知信 */
   mailing: boolean;
+  /** 預約會自動出現在預約人與與會者的 Google 日曆 */
+  syncing: boolean;
   /** 資料有異動時遞增，各頁據此重新讀取 */
   version: number;
   refresh(): void;

@@ -65,6 +65,8 @@ export interface Api {
   policy(): Promise<string>;
   /** 自動通知信是否正常運作 */
   mailing(): Promise<boolean>;
+  /** 自動同步 Google 日曆是否正常運作 */
+  syncing(): Promise<boolean>;
   createBooking(requestId: string, roomId: string, details: BookingDetails, slots: Slot[]): Promise<void>;
   updateOccurrence(id: string, roomId: string, slot: Slot, details: BookingDetails): Promise<void>;
   cancelOccurrence(id: string, following: boolean): Promise<void>;
@@ -86,6 +88,13 @@ export interface Api {
   mailStatus(): Promise<MailStatus>;
   /** keyHash 留空時沿用原本的驗證碼 */
   saveMail(keyHash: string, enabled: boolean): Promise<void>;
+  calendarStatus(): Promise<CalendarStatus>;
+  saveCalendar(enabled: boolean): Promise<void>;
+}
+
+export interface CalendarStatus {
+  enabled: boolean; last_seen_at: string | null; synced: number; pending: number;
+  problems: { id: string; title: string; start_at: string | null; end_at: string | null; error: string }[];
 }
 
 export interface MailStatus {
